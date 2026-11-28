@@ -3,12 +3,15 @@
 const QAPI = 'https://api.alquran.cloud/v1';
 const RECITERS_FB = [['ar.alafasy', 'Mishary Rashid Alafasy'], ['ar.abdulbasitmurattal', 'Abdul Basit (Murattal)'], ['ar.husary', 'Mahmoud Khalil Al-Husary'], ['ar.minshawi', 'Mohamed Siddiq Al-Minshawi'], ['ar.abdurrahmaansudais', 'Abdurrahman As-Sudais'], ['ar.saoodshuraym', 'Saud Ash-Shuraim'], ['ar.mahermuaiqly', 'Maher Al-Muaiqly'], ['ar.hudhaify', 'Ali Al-Hudhaify'], ['ar.muhammadayyoub', 'Muhammad Ayyoub'], ['ar.ahmedajamy', 'Ahmed Al-Ajamy'], ['ar.shaatree', 'Abu Bakr Ash-Shaatree'], ['ar.husarymujawwad', 'Al-Husary (Mujawwad)'], ['ar.minshawimujawwad', 'Al-Minshawi (Mujawwad)']];
 const TRANS_FB = [['en.sahih', 'EN — Saheeh International'], ['en.yusufali', 'EN — Yusuf Ali'], ['fr.hamidullah', 'FR — Hamidullah'], ['ur.jalandhry', 'UR — Jalandhry'], ['ha.gumi', 'HA — Gumi'], ['id.indonesian', 'ID — Indonesian'], ['tr.diyanet', 'TR — Diyanet'], ['es.cortes', 'ES — Cortes']];
+/* Reciter country and style. Only reciters with a checked source are listed; others show their name only. */
+const REC_INFO = { 'ar.husary': 'Egypt · murattal (teaching pace)', 'ar.husarymujawwad': 'Egypt · mujawwad (melodic)', 'ar.abdulbasitmurattal': 'Egypt · murattal', 'ar.alafasy': 'Kuwait · clear, melodic', 'ar.minshawi': 'Egypt · expressive', 'ar.minshawimujawwad': 'Egypt · mujawwad (melodic)' };
+const recLabel = r => REC_INFO[r[0]] ? `${r[1]} — ${REC_INFO[r[0]]}` : r[1];
 const AR_DIG = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const BISM = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ';
 const MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED]/g;
 const qBare = x => x.replace(/\u0671/g, 'ا').replace(MARKS, '').replace(/\u0640/g, '');
 const TJ = { h: ['Hamzat al-wasl', '#8a8a8a'], s: ['Silent letter', '#8a8a8a'], l: ['Lam shamsiyyah', '#8a8a8a'], n: ['Normal madd (2)', '#3d6bff'], p: ['Permissible madd (2/4/6)', '#4050ff'], m: ['Necessary madd (6)', '#1a2bd1'], q: ['Qalqalah', '#dd0008'], o: ['Obligatory madd (4–5)', '#2144c1'], c: ['Ikhfa shafawi', '#d500b7'], f: ['Ikhfa', '#9400a8'], w: ['Idgham shafawi', '#58b800'], i: ['Iqlab', '#1fa9e0'], a: ['Idgham with ghunnah', '#169777'], u: ['Idgham without ghunnah', '#169200'], d: ['Idgham mutajanisayn', '#a1a1a1'], b: ['Idgham mutaqaribayn', '#a1a1a1'], g: ['Ghunnah', '#ff7e1e'] };
-const QDEF = { reciter: 'ar.alafasy', trans: 'en.sahih', size: 30, mode: 'mushaf', speed: 1, repeat: 1, theme: 'paper', lh: 2.4, marks: true, tajweed: false };
+const QDEF = { reciter: 'ar.alafasy', trans: 'en.sahih', size: 30, mode: 'mushaf', speed: 1, repeat: 1, theme: 'paper', lh: 2.4, marks: true, tajweed: false, gap: 0, lead: 0.05, autonext: true };
 let QP = (() => { try { return Object.assign({}, QDEF, JSON.parse(localStorage.getItem('nh_qprefs') || '{}')); } catch (e) { return { ...QDEF }; } })();
 const qSave = () => localStorage.setItem('nh_qprefs', JSON.stringify(QP));
 let Q = { kind: 'surah', n: 1, ayahs: [], meta: null, sel: 0, focus: null }, QS = null, QED = null, QI = -1, QLeft = 1;
@@ -93,18 +96,20 @@ async function viewQuran() {
   if (last && !(prefill && prefill.surah)) Q.resume = last.g;
   const opt = (arr, cur) => arr.map(r => `<option value="${esc(r[0])}" ${r[0] === cur ? 'selected' : ''}>${esc(r[1])}</option>`).join('');
   $('#main').innerHTML = `<div class="panel st qctl">
-    <div class="row between"><h2 style="margin:0">Qur’an</h2><div class="row" style="gap:6px"><button class="btn sm ghost" onclick="qDisplay()">Display</button><button class="btn sm ghost" onclick="qShowBm()">Bookmarks</button></div></div>
-    <div class="row"><div class="chips" style="margin:0" role="group" aria-label="Navigate by">${[['surah', 'Surah'], ['juz', 'Juz'], ['page', 'Page']].map(k => `<button class="qk ${start.kind === k[0] ? 'on' : ''}" data-k="${k[0]}" onclick="qKind('${k[0]}')">${k[1]}</button>`).join('')}</div>
+    <div class="row between"><h2 style="margin:0">Qur’an</h2><div class="row" style="gap:6px"><button class="btn sm ghost" onclick="qTajweed()">Tajweed notes</button><button class="btn sm ghost" onclick="qDisplay()">Display</button><button class="btn sm ghost" onclick="qShowBm()">Bookmarks</button></div></div>
+    <div class="row" style="margin-top:12px"><div class="chips" style="margin:0" role="group" aria-label="Navigate by">${[['surah', 'Surah'], ['juz', 'Juz'], ['page', 'Page']].map(k => `<button class="qk ${start.kind === k[0] ? 'on' : ''}" data-k="${k[0]}" onclick="qKind('${k[0]}')">${k[1]}</button>`).join('')}</div>
       <div class="chips" style="margin:0" role="group" aria-label="Reading mode">${[['mushaf', 'Mushaf'], ['verse', 'Verse by verse']].map(k => `<button class="qm ${QP.mode === k[0] ? 'on' : ''}" onclick="qMode('${k[0]}')">${k[1]}</button>`).join('')}</div></div>
-    <div class="row qnav"><button class="btn sm ghost" onclick="qMove(-1)" aria-label="Previous">Prev</button><span id="qnumwrap" style="flex:1;min-width:0"></span><button class="btn sm ghost" onclick="qMove(1)" aria-label="Next">Next</button></div>
-    <div class="row"><input id="qjump" style="flex:1 1 150px;width:auto" placeholder="Go to ayah, e.g. 2:255" aria-label="Go to ayah (surah:ayah)" onkeydown="if(event.key==='Enter')qJump()"><button class="btn sm" onclick="qJump()">Go</button>
-      <select id="qrec" aria-label="Reciter" onchange="QP.reciter=this.value;qSave();qLoad(Q.kind,Q.n)">${opt(ed.rec, QP.reciter)}</select>
+    <div class="row qnav" style="margin-top:12px"><button class="btn sm ghost" onclick="qMove(-1)" aria-label="Previous">Prev</button><span id="qnumwrap" style="flex:1;min-width:0"></span><button class="btn sm ghost" onclick="qMove(1)" aria-label="Next">Next</button></div>
+    <div class="row" style="margin-top:12px"><input id="qjump" style="flex:1 1 150px;width:auto" placeholder="Go to ayah, e.g. 2:255" aria-label="Go to ayah (surah:ayah)" onkeydown="if(event.key==='Enter')qJump()"><button class="btn sm" onclick="qJump()">Go</button></div>
+    <details class="qopts"><summary>Listening and text options</summary>
+      <div class="row" style="margin-top:10px"><select id="qrec" aria-label="Reciter" onchange="QP.reciter=this.value;qSave();qLoad(Q.kind,Q.n)">${ed.rec.map(r => `<option value="${esc(r[0])}" ${r[0] === QP.reciter ? 'selected' : ''}>${esc(recLabel(r))}</option>`).join('')}</select>
       <select id="qtr" aria-label="Translation" onchange="QP.trans=this.value;qSave();qLoad(Q.kind,Q.n)"><option value="none" ${QP.trans === 'none' ? 'selected' : ''}>No translation</option>${opt(ed.tr, QP.trans)}</select></div>
-    <div class="row"><label class="row" style="margin:0;gap:8px"><span class="switch"><input type="checkbox" id="qtest" onchange="$('#qbody').classList.toggle('testmode',this.checked)"><span class="slider"></span></span><span>Hide text to test yourself</span></label></div></div>
+      <div class="row" style="margin-top:10px"><label class="row" style="margin:0;gap:8px"><span class="switch"><input type="checkbox" id="qtest" onchange="$('#qbody').classList.toggle('testmode',this.checked)"><span class="slider"></span></span><span>Hide text to test yourself</span></label></div>
+    </details></div>
     <div id="qbody" class="th-${QP.theme}">${sk(4)}</div><div class="qpad"></div>
     <div class="qplayer" id="qplayer" role="group" aria-label="Audio player"><button class="play" onclick="qStep(-1)" aria-label="Previous ayah">Prev</button><button class="play big" id="qpp" onclick="qToggle()" aria-label="Play">Play</button><button class="play" onclick="qStep(1)" aria-label="Next ayah">Next</button>
       <div class="qinfo"><b id="qnow">Select an ayah to listen</b><small id="qrn">${esc(recName())}</small></div>
-      <select id="qsp" aria-label="Speed" onchange="QP.speed=+this.value;audio.playbackRate=QP.speed;qSave()">${[.75, 1, 1.25, 1.5].map(s => `<option value="${s}" ${QP.speed === s ? 'selected' : ''}>${s}×</option>`).join('')}</select>
+      <select id="qsp" aria-label="Speed" onchange="QP.speed=+this.value;AU.forEach(a=>a.playbackRate=QP.speed);qSave()">${[.75, 1, 1.25, 1.5].map(s => `<option value="${s}" ${QP.speed === s ? 'selected' : ''}>${s}×</option>`).join('')}</select>
       <select id="qrp" aria-label="Repeat each ayah" onchange="QP.repeat=+this.value;qSave()">${[1, 3, 5].map(s => `<option value="${s}" ${QP.repeat === s ? 'selected' : ''}>${s === 1 ? 'No repeat' : 'Repeat ×' + s}</option>`).join('')}</select></div>`;
   animate(); prefill = null; qKind(start.kind, start.n);
 }
@@ -130,6 +135,8 @@ function qDisplay() {
     <div class="field"><label>Text size</label><div class="chips" style="margin:0">${chip(false, 'qSize(-3)', 'Smaller')}${chip(false, 'qSize(3)', 'Larger')}</div></div>
     <div class="field"><label>Line spacing</label><div class="chips" style="margin:0">${[[2, 'Compact'], [2.4, 'Standard'], [2.9, 'Relaxed']].map(t => chip(QP.lh === t[0], `qOpt('lh',${t[0]})`, t[1])).join('')}</div></div>
     <div class="field"><label>Text</label><div class="chips" style="margin:0">${chip(QP.marks, `qOpt('marks',${!QP.marks})`, 'Diacritics ' + (QP.marks ? 'on' : 'off'))}${chip(QP.tajweed, `qOpt('tajweed',${!QP.tajweed})`, 'Tajweed colours ' + (QP.tajweed ? 'on' : 'off'))}</div></div>
+    <div class="field"><label>Pause between ayahs</label><div class="chips" style="margin:0">${[[0, 'Minimal'], [400, 'Short'], [800, 'Natural']].map(t => chip(QP.gap === t[0], `qOpt('gap',${t[0]})`, t[1])).join('')}</div><div class="hint">Minimal plays the next ayah straight away. Short and Natural leave time to repeat after the reciter.</div></div>
+    <div class="field"><label>When a surah ends</label><div class="chips" style="margin:0">${chip(QP.autonext, `qOpt('autonext',${!QP.autonext})`, 'Continue to the next ' + (Q.kind === 'surah' ? 'surah' : Q.kind) + (QP.autonext ? ': on' : ': off'))}</div></div>
     ${QP.tajweed ? `<div class="tjlegend">${Object.values(TJ).map(v => `<span><i style="background:${v[1]}"></i>${v[0]}</span>`).join('')}</div>` : ''}`);
 }
 async function qOpt(k, v) { QP[k] = v; qSave(); $('#qbody').className = 'th-' + QP.theme + ($('#qtest') && $('#qtest').checked ? ' testmode' : ''); if (k === 'tajweed') { await qLoad(Q.kind, Q.n); } else if (Q.ayahs.length) qRender(); qDisplay(); }
@@ -180,18 +187,65 @@ function qShowBm() {
 }
 function qCertify() { if (!session) { goAuth('signup'); return; } if (session.role !== 'user') { toast('Only student accounts can request certification'); return; } prefill = { surah: Q.ayahs[0].s }; go('scholars'); }
 
-/* ---- player ---- */
-audio.onended = () => { if (QLeft > 1) { QLeft--; audio.currentTime = 0; audio.play(); return; } if (QI + 1 < Q.ayahs.length) qPlay(QI + 1); else qStop(); };
-audio.onplay = audio.onpause = () => { const b = $('#qpp'); if (b) { b.textContent = audio.paused ? 'Play' : 'Pause'; b.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause'); } };
+/* ---- player: gapless. The next ayah is preloaded while the current one plays, and starts
+        a few milliseconds before the end so the reciter's trailing silence does not become a pause. ---- */
+const AU = [audio, new Audio()]; let qCur = 0, qSwitching = false, qWatch = null, qGapT = null;
+const qEl = () => AU[qCur];
+AU.forEach(a => {
+  a.preload = 'auto';
+  a.onended = e => { if (e.target === AU[qCur]) qEnded(); };
+  a.onplay = a.onpause = e => { if (e.target === AU[qCur]) qBtn(); };
+  a.onerror = e => { if (e.target === AU[qCur] && QI >= 0 && a.src) toast('This ayah could not be played — check your connection', true); };
+});
+function qBtn() { const b = $('#qpp'); if (b) { const p = qEl().paused; b.textContent = p ? 'Play' : 'Pause'; b.setAttribute('aria-label', p ? 'Play' : 'Pause'); } }
 function qMark(i) { document.querySelectorAll('.ay.playing,.vcard.playing').forEach(e => e.classList.remove('playing')); const el = $('#ay' + i); if (el) { el.classList.add('playing'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
+function qPreload() {
+  const nx = Q.ayahs[QI + 1], o = AU[1 - qCur];
+  if (nx && nx.audio) { if (o.dataset.src !== nx.audio) { o.dataset.src = nx.audio; o.src = nx.audio; o.load(); } o.playbackRate = QP.speed; }
+}
 function qPlay(i) {
   const a = Q.ayahs[i]; if (!a) return; if (!a.audio) { toast('No audio for this ayah', true); return; }
-  QI = i; QLeft = QP.repeat; audio.src = a.audio; audio.playbackRate = QP.speed; audio.play().catch(() => toast('Audio could not play — check your connection', true));
+  clearTimeout(qGapT); AU.forEach(x => x.pause());
+  if (AU[1 - qCur].dataset.src === a.audio) qCur = 1 - qCur;            // already preloaded: use it, so it starts instantly
+  const p = AU[qCur]; if (p.dataset.src !== a.audio) { p.dataset.src = a.audio; p.src = a.audio; }
+  QI = i; QLeft = QP.repeat; qSwitching = false; try { p.currentTime = 0; } catch (e) { }
+  p.playbackRate = QP.speed; p.play().catch(() => toast('Audio could not play — check your connection', true));
   localStorage.setItem('nh_qlast', JSON.stringify({ kind: Q.kind, n: Q.n, g: a.g }));
   qMark(i); const n = $('#qnow'); if (n) n.textContent = `${a.sn} · ayah ${a.n}`;
-  if ('mediaSession' in navigator && window.MediaMetadata) { navigator.mediaSession.metadata = new MediaMetadata({ title: `${a.sn} · ayah ${a.n}`, artist: recName(), album: 'Noor Hifz', artwork: [{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }] }); navigator.mediaSession.setActionHandler('previoustrack', () => qStep(-1)); navigator.mediaSession.setActionHandler('nexttrack', () => qStep(1)); navigator.mediaSession.setActionHandler('play', () => audio.play()); navigator.mediaSession.setActionHandler('pause', () => audio.pause()); }
+  qPreload(); qBtn(); qWatchStart();
+  if ('mediaSession' in navigator && window.MediaMetadata) { navigator.mediaSession.metadata = new MediaMetadata({ title: `${a.sn} · ayah ${a.n}`, artist: recName(), album: 'Noor Hifz', artwork: [{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }] }); navigator.mediaSession.setActionHandler('previoustrack', () => qStep(-1)); navigator.mediaSession.setActionHandler('nexttrack', () => qStep(1)); navigator.mediaSession.setActionHandler('play', () => qEl().play()); navigator.mediaSession.setActionHandler('pause', () => qEl().pause()); }
 }
-function qToggle() { if (QI < 0) { qPlay(Q.sel || 0); return; } audio.paused ? audio.play() : audio.pause(); }
+function qWatchStart() {
+  clearInterval(qWatch);
+  qWatch = setInterval(() => {
+    const a = qEl(); if (QI < 0 || a.paused || qSwitching || !(a.duration > 0) || a.duration - a.currentTime > QP.lead) return;
+    if (QLeft > 1) { QLeft--; a.currentTime = 0; return; }                                   // repeat without a gap
+    if (QP.gap === 0 && AU[1 - qCur].readyState >= 3) { qSwitching = true; qAdvance(); }     // next ayah is ready: start it now
+  }, 25);
+}
+function qEnded() { if (QLeft > 1) { QLeft--; const a = qEl(); a.currentTime = 0; a.play(); return; } if (!qSwitching) { qSwitching = true; qAdvance(); } }
+function qAdvance() {
+  const i = QI + 1; if (i >= Q.ayahs.length) { qNextBlock(); return; }
+  if (QP.gap > 0) qGapT = setTimeout(() => qPlay(i), QP.gap); else qPlay(i);
+}
+function qNextBlock() {
+  const max = Q.kind === 'surah' ? 114 : Q.kind === 'juz' ? 30 : 604, k = Q.kind, n = Q.n + 1;
+  if (QP.autonext && Q.n < max) qKind(k, n).then(() => qPlay(0)); else qStop();
+}
+function qToggle() { if (QI < 0) { qPlay(Q.sel || 0); return; } const a = qEl(); a.paused ? a.play() : a.pause(); }
 function qStep(d) { const i = (QI < 0 ? Q.sel || 0 : QI) + d; if (i >= 0 && i < Q.ayahs.length) qPlay(i); }
-function qStop() { audio.pause(); QI = -1; document.querySelectorAll('.ay.playing,.vcard.playing').forEach(e => e.classList.remove('playing')); const n = $('#qnow'); if (n) n.textContent = 'Select an ayah to listen'; }
+function qStop() {
+  clearTimeout(qGapT); clearInterval(qWatch); AU.forEach(a => a.pause()); qSwitching = false; QI = -1;
+  document.querySelectorAll('.ay.playing,.vcard.playing').forEach(e => e.classList.remove('playing'));
+  const n = $('#qnow'); if (n) n.textContent = 'Select an ayah to listen'; qBtn();
+}
 function stopAudio() { qStop(); if (typeof pStop === 'function') pStop(); }
+
+/* Tajweed notes for the surah on screen (from js/tajweed.js) */
+function qTajweed() {
+  const n = Q.kind === 'surah' ? Q.n : null, notes = n ? TAJWEED_NOTES[n] : null;
+  const body = !n ? '<p class="hint">Tajweed notes are shown per surah. Choose Surah in the navigation.</p>'
+    : notes ? `<ul style="padding-left:20px;margin:8px 0">${notes.map(x => `<li style="margin-bottom:8px">${esc(x)}</li>`).join('')}</ul>`
+    : '<p class="hint">No notes yet for this surah. Notes are added only where a reference covers them.</p>';
+  openModal(`<h3>Tajweed notes${n ? ' — surah ' + n : ''}</h3>${body}<p class="hint" style="margin-top:12px">Source: ${esc(TAJWEED_SOURCE)} Notes are summaries, not a replacement for a teacher.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
+}

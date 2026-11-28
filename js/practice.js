@@ -7,7 +7,7 @@ const pStats = () => { try { return JSON.parse(localStorage.getItem('nh_pstats')
 const pWords = t => t.split(/\s+/).filter(Boolean);
 const pShuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pFirst = w => { const m = w.match(/^[\u0621-\u064A\u0671][\u064B-\u065F\u0670\u06D6-\u06ED]*/); return (m ? m[0] : w.slice(0, 1)) + '…'; };
-function pStop() { pTok++; pAudio.pause(); }
+function pStop() { pTok++; pAudio.pause(); if (typeof pAudio2 !== 'undefined') pAudio2.pause();  if (typeof chkStop === 'function') chkStop(); }
 
 async function viewPractice() {
   let list = []; try { list = await getSurahs(); } catch (e) { }
@@ -17,7 +17,7 @@ async function viewPractice() {
     <div class="row" style="margin-top:12px"><select id="ps" aria-label="Surah" style="flex:2 1 200px" onchange="pLoad(+this.value)">${list.map(s => `<option value="${s.number}" ${s.number === PR.s ? 'selected' : ''}>${s.number}. ${esc(s.englishName)}</option>`).join('')}</select>
       <div class="row" style="gap:6px;flex:1 1 200px"><input id="pf" type="number" min="1" style="width:76px" aria-label="From ayah" placeholder="From"><span class="meta">to</span><input id="pt" type="number" min="1" style="width:76px" aria-label="To ayah" placeholder="To"><button class="btn sm" onclick="pApply()">Set range</button></div></div>
     <div class="row"><span class="meta">Section size</span><div class="chips" style="margin:0">${[1, 3, 5, 10].map(n => `<button onclick="pChunk(${n})">${n} ayah${n > 1 ? 's' : ''}</button>`).join('')}<button onclick="pNextChunk()">Next section</button></div></div></div>
-    <div class="chips st" role="tablist" aria-label="Practice mode">${[['learn', 'Learn'], ['recite', 'Recite'], ['quiz', 'Quiz']].map(m => `<button class="pm ${PR.mode === m[0] ? 'on' : ''}" onclick="pMode('${m[0]}')">${m[1]}</button>`).join('')}</div>
+    <div class="chips st" role="tablist" aria-label="Practice mode">${[['learn', 'Learn'], ['recite', 'Recite'], ['quiz', 'Quiz'], ['check', 'Check']].map(m => `<button class="pm ${PR.mode === m[0] ? 'on' : ''}" onclick="pMode('${m[0]}')">${m[1]}</button>`).join('')}</div>
     <div id="pbody">${sk(2)}</div>`;
   animate(); pLoad(PR.s);
 }
@@ -31,15 +31,20 @@ function pApply() { const n = PR.all.length, f = Math.max(1, Math.min(n, +$('#pf
 function pChunk(k) { PR.to = Math.min(PR.all.length, PR.from + k - 1); pRange(); }
 function pNextChunk() { const size = PR.to - PR.from + 1; if (PR.to >= PR.all.length) { toast('You are at the end of this surah'); return; } PR.from = PR.to + 1; PR.to = Math.min(PR.all.length, PR.from + size - 1); pRange(); }
 function pMode(m) { pStop(); PR.mode = m; document.querySelectorAll('.pm').forEach(b => b.classList.toggle('on', b.textContent.toLowerCase() === m)); pDraw(); }
-function pDraw() { if (!PR.rng.length) { $('#pbody').innerHTML = '<div class="panel empty">Choose a range of ayahs.</div>'; return; } ({ learn: pLearn, recite: pRecite, quiz: pQuiz })[PR.mode](); animate(); }
+function pDraw() { if (!PR.rng.length) { $('#pbody').innerHTML = '<div class="panel empty">Choose a range of ayahs.</div>'; return; } ({ learn: pLearn, recite: pRecite, quiz: pQuiz, check: pCheck })[PR.mode](); animate(); }
 
-/* ---- audio ---- */
-function pPlay(list, times) {   // play a list of ayahs in order, the whole list `times` times
-  pStop(); const my = pTok; let k = 0, round = 1; pAudio.playbackRate = QP.speed;
+/* ---- audio: the next ayah is preloaded so repeats and sections play without gaps ---- */
+const pAudio2 = new Audio();
+function pPlay(list, times) {
+  pStop(); const my = pTok, seq = []; for (let r = 0; r < times; r++) list.forEach(a => seq.push(a));
+  let k = 0, cur = pAudio, oth = pAudio2;
+  const load = (el, a) => { const same = el.dataset.src === a.audio; if (!same) { el.dataset.src = a.audio; el.src = a.audio; el.load(); } else { try { el.currentTime = 0; } catch (e) { } } el.playbackRate = QP.speed; };
   const next = () => {
-    if (my !== pTok) return; if (k >= list.length) { if (round < times) { round++; k = 0; } else return; }
-    const a = list[k++]; if (!a.audio) { toast('No audio for this ayah', true); return; }
-    pAudio.src = a.audio; pAudio.playbackRate = QP.speed; pAudio.onended = next; pAudio.play().catch(() => toast('Audio could not play — check your connection', true));
+    if (my !== pTok || k >= seq.length) return;
+    const a = seq[k++]; if (!a.audio) { toast('No audio for this ayah', true); return; }
+    load(cur, a); cur.onended = () => { [cur, oth] = [oth, cur]; next(); };
+    cur.play().catch(() => toast('Audio could not play — check your connection', true));
+    const nx = seq[k]; if (nx && nx.audio) load(oth, nx);
   };
   next();
 }
@@ -132,4 +137,15 @@ const pOrdRemove = k => { PR.quiz.qs[PR.quiz.idx].remove(k); pQuiz(); };
 function pSaveStat(ok, total, quiz) {
   const st = pStats(), cur = st[PR.s] || { rounds: 0 }; cur.rounds++; cur.last = Date.now();
   if (quiz) cur.best = Math.max(cur.best || 0, ok); st[PR.s] = cur; localStorage.setItem('nh_pstats', JSON.stringify(st));
+}
+
+/* ---- Check: speech-based word comparison for the selected ayahs ---- */
+function pCheck() {
+  const can = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  $('#pbody').innerHTML = `<div class="panel st"><h2>Check my recitation</h2>
+    <p class="hint">Recite the selected ayahs aloud. The app compares your words with the text. It checks words only, not tajweed or pronunciation. Your scholar remains the real check.</p>
+    <div class="row" style="margin-top:12px">${can ? `<button class="btn" id="chkBtn" onclick="${'CHK.running'}?chkStop():chkStart();pCheck()">${CHK.running ? 'Stop' : 'Start'}</button>` : ''}</div>
+    ${can ? '' : '<p class="hint" style="margin-top:10px">Speech recognition is not available in this browser. Chrome on Android or desktop works best.</p>'}
+    <div id="chkOut" style="margin-top:14px"></div></div>`;
+  chkRender();
 }

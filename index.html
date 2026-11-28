@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Noor Hifz — Qur'an Memorization &amp; Madrasah Tahfidh</title>
 <meta name="description" content="Plan your Qur'an memorization, recite before teachers and scholars, and track progress across your madrasah.">
@@ -255,15 +256,19 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 <div class="offline-bar" id="offlineBar" role="status">You're offline — saved data still works. Teacher logs will sync when you reconnect.</div>
 <div class="pwa-bar" id="installBar" role="dialog" aria-label="Install Noor Hifz"><b>Install Noor Hifz</b><p class="hint" id="installTxt" style="margin:4px 0 0">Add it to your home screen — opens like an app, works offline.</p><div class="row"><button class="btn sm" id="installBtn" onclick="doInstall()">Install</button><button class="btn sm ghost" onclick="dismissInstall()">Not now</button></div></div>
 
+<script src="/js/tajweed.js"></script>
 <script src="/js/quran.js"></script>
 <script src="/js/practice.js"></script>
+<script src="/js/config.js"></script>
+<script src="/js/checker.js"></script>
+<script src="/js/call.js"></script>
 <script src="/js/madrasah.js"></script>
 <script>
 const sb = supabase.createClient('https://jpnddovbivuihfkbsuiu.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpwbmRkb3ZiaXZ1aWhma2JzdWl1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA1MzIzMzYsImV4cCI6MjEwNjEwODMzNn0.YbwJV_o79Lo6j9NuBB0zwKMECPVyE9YuGE1Rko0iTZg',{auth:{persistSession:false}});
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=d=>new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
-const ERR={invalid_credentials:'Incorrect username or password',username_taken:'That username is already taken',username_invalid:'Username must be 3–20 letters, numbers or underscores',password_too_short:'Password must be at least 8 characters',scholar_not_found:'That scholar is no longer available',self_request:'You cannot send a request to yourself',portion_required:'Add the portion you want to recite',invalid_or_expired_session:'Your session expired — please sign in again',not_admin:'Admins only',not_scholar:'Approved scholars only',forbidden:'You are not allowed to do that',cannot_change_self:'You cannot change your own role',not_found:'Not found',account_suspended:'This account has been suspended. Contact an admin for details.',invalid_code:'That madrasah code is not valid',madrasah_inactive:'This madrasah is currently deactivated. Contact your madrasah admin.',gender_required:'Please choose your gender',plan_required:'Tell us what you plan to memorise',invalid_birth_year:'Enter a valid year of birth',student_not_found:'No student with that code in your madrasah',student_suspended:'That student account is suspended',bad_pages:'Enter pages between 0.25 and 604',bad_rating:'Choose a rating from 1 to 5',bad_date:'The date must be within the last 60 days',comment_too_long:'Comment is too long (max 1000 characters)',session_locked:'Logs can only be removed within 48 hours',not_allowed:'You do not have access to that',name_required:'Enter a name',gender_mismatch:'You can only be matched with scholars of your own gender',gender_locked:'Your gender is already set. Ask an administrator to change it.',madrasah_member:'Madrasah members\' roles are managed by the madrasah code they joined with'};
+const ERR={invalid_credentials:'Incorrect username or password',username_taken:'That username is already taken',username_invalid:'Username must be 3–20 letters, numbers or underscores',password_too_short:'Password must be at least 8 characters',scholar_not_found:'That scholar is no longer available',self_request:'You cannot send a request to yourself',portion_required:'Add the portion you want to recite',invalid_or_expired_session:'Your session expired — please sign in again',not_admin:'Admins only',not_scholar:'Approved scholars only',forbidden:'You are not allowed to do that',cannot_change_self:'You cannot change your own role',not_found:'Not found',account_suspended:'This account has been suspended. Contact an admin for details.',invalid_code:'That madrasah code is not valid',madrasah_inactive:'This madrasah is currently deactivated. Contact your madrasah admin.',gender_required:'Please choose your gender',plan_required:'Tell us what you plan to memorise',invalid_birth_year:'Enter a valid year of birth',student_not_found:'No student with that code is available to you. Students must ask you first.',student_suspended:'That student account is suspended',bad_pages:'Enter pages between 0.25 and 604',bad_rating:'Choose a rating from 1 to 5',bad_date:'The date must be within the last 60 days',comment_too_long:'Comment is too long (max 1000 characters)',session_locked:'Logs can only be removed within 48 hours',not_allowed:'You do not have access to that',name_required:'Enter a name',target_offline:'That person is offline right now',busy:'That person is on another call',call_over:'That call is no longer available',gender_mismatch:'You can only be matched with scholars of your own gender',gender_locked:'Your gender is already set. Ask an administrator to change it.',madrasah_member:'Madrasah members\' roles are managed by the madrasah code they joined with'};
 
 let session=null; try{session=JSON.parse(localStorage.getItem('nh_session')||'null')}catch(e){}
 let plan=null, view=null, timers=[], surahs=null, prefill=null;
@@ -384,6 +389,7 @@ async function afterAuth(msg){
   if(typeof ensureGender==='function')ensureGender();ping();if(typeof scheduleReminder==='function')scheduleReminder();
 }
 function signOut(silent){
+  if(typeof callCleanup==='function')callCleanup();
   if(session)sb.rpc('app_logout',{p_token:session.token}).then(()=>{},()=>{});
   session=null;plan=null;localStorage.removeItem('nh_session');buildHeader();go('planner');if(!silent)toast('Signed out');
 }
@@ -500,7 +506,7 @@ function renderQueue(){
   const F=[['all','All'],['pending','Pending'],['review','In review'],['corrections','Corrections'],['certified','Certified']];
   const l=qData.filter(r=>qF==='all'||r.status===qF);
   $('#ql').innerHTML=`<div class="chips">${F.map(f=>`<button class="${qF===f[0]?'on':''}" onclick="qF='${f[0]}';renderQueue()">${f[1]}</button>`).join('')}</div>`+(l.length?l.map(r=>`<div class="card"><div class="row between"><div><b>${esc(r.portion)}</b><div class="meta">${esc(r.requester_name)} · ${fmt(r.created_at)}${r.note?' · '+esc(r.note):''}</div></div>${badge(r.status)}</div>
-    ${r.status==='certified'?`<div class="meta" style="margin-top:8px">Certificate code: <b>${esc(r.cert_code)}</b></div>${r.feedback?`<div class="fb">${esc(r.feedback)}</div>`:''}`:`<textarea id="fb-${r.id}" style="margin-top:12px" placeholder="Feedback or corrections for the reader…">${esc(r.feedback||'')}</textarea><div class="row" style="margin-top:10px">${r.status!=='review'?`<button class="btn sm ghost" onclick="qAct('${r.id}','review')">Start review</button>`:''}<button class="btn sm ghost" onclick="qAct('${r.id}','corrections')">Needs corrections</button><button class="btn sm ghost" onclick="PRECODE='${r.code||''}';go('tdash')">Record session</button><button class="btn sm" onclick="qAct('${r.id}','certified')">Certify</button></div>`}</div>`).join(''):'<div class="panel empty">Nothing here yet.</div>');
+    ${r.status==='certified'?`<div class="meta" style="margin-top:8px">Certificate code: <b>${esc(r.cert_code)}</b></div>${r.feedback?`<div class="fb">${esc(r.feedback)}</div>`:''}`:`<textarea id="fb-${r.id}" style="margin-top:12px" placeholder="Feedback or corrections for the reader…">${esc(r.feedback||'')}</textarea><div class="row" style="margin-top:10px">${r.status!=='review'?`<button class="btn sm ghost" onclick="qAct('${r.id}','review')">Start review</button>`:''}<button class="btn sm ghost" onclick="qAct('${r.id}','corrections')">Needs corrections</button><button class="btn sm ghost" onclick="PRECODE='${r.code||''}';go('tdash')">Record session</button><button class="btn sm ghost" onclick="callByCode('${r.code||''}')">Call student</button><button class="btn sm" onclick="qAct('${r.id}','certified')">Certify</button></div>`}</div>`).join(''):'<div class="panel empty">Nothing here yet.</div>');
   animate();
 }
 async function qAct(id,st){

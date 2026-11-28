@@ -375,8 +375,8 @@ async function lookupStudent(code) {
   const t = TS, tg = t.target_pages || 604;
   $('#tstu').innerHTML = `<div class="stu"><div class="row between"><div class="row"><div class="avatar" style="width:42px;height:42px">${esc(initials(t.name))}</div><div><b style="font-size:16px">${esc(t.name)}</b> ${genChip(t.gender)}<div class="meta">${esc(t.class_name || 'No class')}${ageOf(t.birth_year) ? ' · ' + ageOf(t.birth_year) + ' yrs' : ''}${t.offline ? ' · offline copy' : ''}</div></div></div>${t.avg_rating ? stars(t.avg_rating) : ''}</div>
     ${t.plan_text ? `<p class="hint" style="margin:10px 0 6px">Plan: ${esc(t.plan_text)}</p>` : ''}<div class="meta">${num(t.pages)} / ${num(tg)} pages</div><div class="bar mini"><i data-w="${pctOf(t.pages, tg)}%"></i></div>
-    ${(t.recent || []).length ? `<div class="meta" style="margin-top:10px"><b>Last sessions</b></div>${t.recent.map(r => `<div class="meta">• ${dFmt(r.session_date)} — ${num(r.pages)} pages${r.portion ? ', ' + esc(r.portion) : ''} · ${r.rating}★</div>`).join('')}` : ''}</div>`;
-  $('#tform').classList.add('open'); ui(); $('#tpages').focus();
+    ${typeof callByCode === 'function' && !t.offline ? `<div class="row" style="margin-top:12px"><button type="button" class="btn sm ghost" onclick="callByCode('${t.code}')">Call student</button></div>` : ''}${(t.recent || []).length ? `<div class="meta" style="margin-top:10px"><b>Last sessions</b></div>${t.recent.map(r => `<div class="meta">• ${dFmt(r.session_date)} — ${num(r.pages)} pages${r.portion ? ', ' + esc(r.portion) : ''} · ${r.rating}★</div>`).join('')}` : ''}</div>`;
+  $('#tform').classList.add('open'); ui(); $('#tpages').focus(); if (typeof applyPre === 'function') applyPre();
 }
 function stepPages(d) { const i = $('#tpages'); i.value = Math.max(.25, Math.min(604, (+i.value || 0) + d)); }
 function setRate(n) { TR = n; hoverRate(0); }
@@ -428,7 +428,7 @@ function renderRoster() {
   if (rosSort === 'progress') l.sort((a, b) => pctOf(a.pages, a.target_pages || 604) - pctOf(b.pages, b.target_pages || 604));
   $('#rl').innerHTML = l.length ? `<div class="grid g2">${l.map(s => `<div class="card"><div class="row between"><div class="row"><div class="avatar">${esc(initials(s.name))}</div><div><b>${esc(s.name)}</b> ${genChip(s.gender)}<div class="meta">${esc(s.class_name || 'No class')} · <span class="codepill">${fmtCode(s.code)}</span></div></div></div>${s.avg_rating ? stars(s.avg_rating) : ''}</div>
     <div class="meta" style="margin-top:10px">${num(s.pages)} / ${num(s.target_pages || 604)} pages${s.last_session !== undefined ? ' · last read: ' : ''}${s.last_session !== undefined ? lastRead(s.last_session) : ''}</div><div class="bar mini"><i data-w="${pctOf(s.pages, s.target_pages || 604)}%"></i></div>
-    <div class="row" style="margin-top:12px"><button class="btn sm" onclick="PRECODE='${s.code}';go('tdash')">Log session</button><button class="btn sm ghost" onclick="copyVal('${s.code}','Student code')">Copy code</button></div></div>`).join('')}</div>` : '<div class="panel empty">No students match. Share your madrasah’s student code so they can join.</div>';
+    <div class="row" style="margin-top:12px"><button class="btn sm" onclick="PRECODE='${s.code}';go('tdash')">Log session</button><button class="btn sm ghost" onclick="callByCode('${s.code}')">Call</button><button class="btn sm ghost" onclick="copyVal('${s.code}','Student code')">Copy code</button></div></div>`).join('')}</div>` : '<div class="panel empty">No students match. Share your madrasah’s student code so they can join.</div>';
   ui();
 }
 async function viewTSessions() {
@@ -448,6 +448,7 @@ async function viewProgress() {
   $('#main').innerHTML = `<div id="pgTop">${sk(2)}</div><div id="pgBody">${sk(3)}</div>`;
   try { SD = await api('student_dashboard', { p_token: tk() }); } catch (e) { $('#main').innerHTML = `<div class="panel empty">${esc(e.message)}</div>`; return; }
   renderProgress(); announceFeedback();
+  setTimeout(markFeedbackRead, 4000);   // reading the page for a few seconds counts as seeing it
 }
 function renderProgress() {
   const d = SD, s = session, pct = pctOf(d.pages, d.target), h = new Date().getHours(), g = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -468,11 +469,19 @@ function renderProgress() {
    <div class="panel st"><div class="row between"><h2>Teacher feedback</h2><button class="btn sm ghost noprint" onclick="printReport()">Print report</button></div><div class="tl" style="margin-top:14px">${(d.recent || []).length ? (d.recent || []).slice(0, fbAll ? 30 : 5).map((r, i) => `<div class="tli" style="--i:${i}"><div class="row between"><div><b>${esc(r.teacher || 'Teacher')}</b> <span class="meta">· ${dFmt(r.session_date)}</span></div>${stars(r.rating, 'lg')}</div><div class="meta">${num(r.pages)} pages${r.portion ? ' · ' + esc(r.portion) : ''} · ${r.mode === 'online' ? 'Online' : 'In person'} · ${RLAB[r.rating]}</div>${r.comment ? `<div class="quote">“${esc(r.comment)}”</div>` : ''}</div>`).join('') : '<p class="hint">No feedback yet. After you recite for a teacher and share your code, their rating and comments appear here.</p>'}</div>${(d.recent || []).length > 5 ? `<button class="btn sm ghost" onclick="fbAll=!fbAll;renderProgress()">${fbAll ? 'Show fewer' : 'Show older feedback'}</button>` : ''}</div>`;
   ui(); loadOnline();
 }
+/* Unread feedback count, shown as the app-icon badge (where the device supports it). Opening Progress marks it read. */
+function setBadge(n) { try { if (!('setAppBadge' in navigator)) return; n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) { } }
+const seenKey = () => 'nh_seenids_' + session.id;
+const seenIds = () => { try { return JSON.parse(localStorage.getItem(seenKey()) || '[]'); } catch (e) { return []; } };
 function announceFeedback() {
-  const r = SD.recent && SD.recent[0]; if (!r) return;
-  const key = 'nh_seen_' + session.id, seen = localStorage.getItem(key);
-  if (seen !== r.id && (daysSince(r.session_date) ?? 99) <= 7) { toast(`New feedback from ${r.teacher || 'your teacher'}: ${'★'.repeat(r.rating)}`); if (r.rating === 5) burst(); }
-  localStorage.setItem(key, r.id);
+  const seen = seenIds();
+  const fresh = (SD.recent || []).filter(r => !seen.includes(r.id) && (daysSince(r.session_date) ?? 99) <= 7);
+  setBadge(fresh.length);
+  if (fresh.length) { const r = fresh[0]; toast(`New feedback from ${r.teacher || 'your teacher'}: ${'★'.repeat(r.rating)}`); if (r.rating === 5) burst(); }
+}
+function markFeedbackRead() {
+  localStorage.setItem(seenKey(), JSON.stringify((SD.recent || []).map(r => r.id)));
+  setBadge(0);
 }
 function planModal() {
   openModal(`<h3>What are you memorising?</h3><div class="field"><label for="plT">My plan</label><textarea id="plT" placeholder="e.g. Juz 30, then Surah Yasin">${esc(session.plan_text || '')}</textarea></div><div class="field"><label for="plP">Target pages</label><input id="plP" type="number" min="1" max="604" value="${session.target_pages || 20}"><div class="qchips">${[['Juz 30', 20], ['5 Juz', 100], ['10 Juz', 200], ['Whole Qur’an', 604]].map(p => `<button type="button" onclick="$('#plP').value=${p[1]}">${p[0]} · ${p[1]}</button>`).join('')}</div></div><div class="ferr" id="plE" role="alert"></div><div class="row" style="justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="savePlanM()">Save plan</button></div>`); animate();
@@ -540,8 +549,8 @@ const ago = ts => { const m = Math.max(1, Math.round((Date.now() - new Date(ts))
 async function loadOnline() {
   const b = $('#onlineBox'); if (!b) return;
   try {
-    const l = await api('online_staff', { p_token: tk() });
-    b.innerHTML = `<h2>Available now</h2>${l.length ? l.map(x => `<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line-soft)"><span><span class="dot ${x.online ? 'on' : ''}"></span><b>${esc(x.name)}</b> <span class="meta">${x.kind === 'scholar' ? 'Scholar' : 'Teacher'}</span></span><span class="meta">${x.online ? 'Online now' : x.last_seen ? 'Seen ' + ago(x.last_seen) : 'Offline'}</span></div>`).join('') : '<p class="hint">No scholars or teachers are available to you yet.</p>'}`;
+    const l = await api('online_staff', { p_token: tk() }); ONL = l;
+    b.innerHTML = `<h2>Available now</h2>${l.length ? l.map(x => `<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line-soft)"><span><span class="dot ${x.online ? 'on' : ''}"></span><b>${esc(x.name)}</b> <span class="meta">${x.kind === 'scholar' ? 'Scholar' : 'Teacher'}</span></span><span class="row" style="gap:10px"><span class="meta">${x.online ? 'Online now' : x.last_seen ? 'Seen ' + ago(x.last_seen) : 'Offline'}</span>${x.online ? `<button class="btn sm" onclick="callOnline(${l.indexOf(x)})">Call</button>` : ''}</span></div>`).join('') : '<p class="hint">No scholars or teachers are available to you yet.</p>'}`;
   } catch (e) { b.innerHTML = ''; }
 }
 const pendingPanel = () => `<div class="panel st"><h2>Awaiting approval</h2><p class="hint" style="margin-top:8px">${session.role === 'teacher' ? 'Your madrasah admin must approve your account before you can record sessions.' : 'An administrator is reviewing your application. You can record sessions once you are approved.'}</p><button class="btn sm" style="margin-top:12px" onclick="recheckStatus()">Check again</button></div>`;

@@ -158,11 +158,9 @@ img,svg,video,canvas{max-width:100%;height:auto}
   .modal-bg{align-items:flex-end;padding:0}
   .modal{max-width:100%;width:100%;border-radius:20px 20px 0 0;max-height:88vh;max-height:88dvh;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
   .ring{--s:128px!important}.stat b{font-size:22px}
-  .panel{padding:18px 15px}
 }
 @media(max-width:380px){
   .wrap,.brandrow,.tabsbar{padding-left:12px;padding-right:12px}
-  .panel{padding:14px 12px}.stat b{font-size:19px}.btn{padding:11px 14px}
   .wordmark b{font-size:17px}.logo svg{width:32px;height:32px}.code-big{font-size:21px}
 }
 @media(max-height:480px) and (orientation:landscape){
@@ -222,3 +220,47 @@ img,svg,video,canvas{max-width:100%;height:auto}
 .blank{display:inline-block;min-width:64px;padding:0 8px;border-bottom:2px solid var(--gold);text-align:center;cursor:pointer}
 .blank.right{color:var(--c-certified)}.blank.wrong{color:var(--coral)}
 .steps2{padding-left:20px;margin:8px 0 0;font-size:14px;color:var(--ink-soft)}.steps2 li{margin-bottom:4px}
+
+/* ================= Segment 4: live calls ================= */
+.calldock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(560px,calc(100% - 20px));z-index:90;background:var(--accent);color:var(--on-accent);border-radius:16px;padding:12px 14px;box-shadow:0 14px 44px rgba(0,0,0,.35);animation:rise .3s var(--ease)}
+.calldock .btn.ghost{color:inherit;border-color:currentColor;background:transparent}
+.calldock .btn.danger{background:#B3402A;color:#fff}
+.cd-meter{height:4px;background:rgba(255,255,255,.22);border-radius:4px;overflow:hidden;margin-top:8px}
+.cd-meter i{display:block;height:100%;width:0;background:currentColor;transition:width .1s}
+.callring{position:fixed;inset:0;z-index:150;background:rgba(6,16,14,.84);display:grid;place-items:center;padding:20px}
+.ringbox{background:var(--panel);border-radius:18px;padding:26px;max-width:380px;width:100%;text-align:center;animation:pop .3s var(--ease)}
+.ringavatar{width:76px;height:76px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:26px;font-family:Newsreader,Georgia,serif;margin:0 auto 14px;animation:pulse 1.4s infinite}
+@media(max-width:760px){.calldock{bottom:calc(68px + env(safe-area-inset-bottom))}}
+
+/* D1: comfortable side margins on every screen (overrides the earlier 16px / 12px values) */
+:root{--gutter:clamp(20px,5vw,40px)}
+.wrap,.brandrow,.tabsbar{padding-left:max(var(--gutter),env(safe-area-inset-left));padding-right:max(var(--gutter),env(safe-area-inset-right))}
+
+/* 4.2: phone spacing, placed last so it reliably overrides the base panel padding */
+@media(max-width:600px){
+  .panel{padding:18px 15px}
+}
+@media(max-width:380px){
+  .panel{padding:14px 12px}
+}
+
+/* 4.3: keep content clear of the screen edge on phones (uses the page gutter variable) */
+@media(max-width:600px){
+  .wrap{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+}
+
+/* 4.6: small gold labels are too faint on light backgrounds; use a darker gold there only (dark mode unchanged) */
+@media (prefers-color-scheme: light){ html:not([data-theme="dark"]) .slabel, html:not([data-theme="dark"]) .wordmark small { color:#7A5C14; } }
+html[data-theme="light"] .slabel, html[data-theme="light"] .wordmark small { color:#7A5C14; }
+
+/* Section 2: reader options folded into one panel */
+.qopts { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.qopts summary { cursor: pointer; color: var(--ink-soft); font-weight: 600; font-size: 13px; padding: 6px 0; }
+
+/* Section 3: recitation checker. Colour is never the only signal: missed = underline, extra = strike-through. */
+.chk-words { font-family: 'Amiri Quran','Amiri',serif; font-size: 24px; line-height: 2.2; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.chk { display: inline-block; padding: 0 5px; border-radius: 6px; }
+.chk.ok { color: var(--c-certified); }
+.chk.missed { text-decoration: underline; text-decoration-color: var(--c-corrections); text-decoration-thickness: 2px; }
+.chk.wrong { background: color-mix(in srgb, var(--coral) 16%, transparent); color: var(--coral); }
+.chk.extra { text-decoration: line-through; color: var(--ink-soft); }
