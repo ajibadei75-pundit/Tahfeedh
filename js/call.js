@@ -48,7 +48,7 @@ async function callUser(id, name, code) {
   try {
     const r = await api('call_start', { p_token: tk(), p_target_id: id });
     CALL = { id: r.id, room: r.room, role: 'caller', state: 'ringing-out', peer: { id, name, code: code || null }, stream, notes: '', iceQ: [], muted: false };
-    openChannel(); showDock(); setState('Calling…');
+    openChannel(); showDock(); setState('Calling…'); sendCallAlert(r.id);
     CALL.ringTimeout = setTimeout(() => { if (CALL && CALL.state === 'ringing-out') { api('call_end', { p_token: tk(), p_id: CALL.id }).catch(() => { }); toast('No answer', true); callCleanup(); } }, 55000);
   } catch (e) { stream.getTracks().forEach(t => t.stop()); toast(e.message, true); }
 }
@@ -147,7 +147,7 @@ function showDock() {
   const staff = isStaffRole(), d = document.createElement('div'); d.id = 'callDock'; d.className = 'calldock'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Live call');
   d.innerHTML = `<div class="row between"><div><b>${esc(CALL.peer.name)}</b><div class="meta" style="color:inherit;opacity:.85"><span id="cdState">Calling…</span> · <span id="cdTime">00:00</span> · <span id="cdQ"></span></div></div></div>
     <div class="cd-meter" aria-hidden="true"><i id="cdMeter"></i></div>
-    <div class="row" style="margin-top:10px"><button class="btn sm ghost" id="cdMute" onclick="callMute()">Mute</button>${staff ? '<button class="btn sm ghost" onclick="callNotes()">Notes</button>' + (CALL.peer.code ? '<button class="btn sm ghost" onclick="callRecord()">Record session</button>' : '') : ''}<button class="btn sm ghost" onclick="go(\'quran\')">Qur’an</button><button class="btn sm danger" onclick="callHangup()">End call</button></div>`;
+    <div class="row" style="margin-top:10px"><button class="btn sm ghost" id="cdMute" onclick="callMute()">Mute</button>${staff ? '<button class="btn sm ghost" onclick="callNotes()">Notes</button>' + (CALL.peer.code ? '<button class="btn sm ghost" onclick="callRecord()">Record session</button>' : '') : ''}<button class="btn sm ghost" onclick="openLibrary()">Documents</button><button class="btn sm ghost" onclick="go(\'quran\')">Qur’an</button><button class="btn sm danger" onclick="callHangup()">End call</button></div>`;
   document.body.appendChild(d);
 }
 function setState(t) { const e = $('#cdState'); if (e) e.textContent = t; }

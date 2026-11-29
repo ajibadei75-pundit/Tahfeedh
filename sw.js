@@ -1,11 +1,11 @@
 /* Noor Hifz service worker — offline shell, runtime caching, safe updates */
-const VERSION = 'nh-v13';
+const VERSION = 'nh-v17';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const QURAN_CACHE = 'nh-quran'; // kept across versions so downloaded surahs stay available offline
 
 const SHELL = [
-  '/', '/index.html', '/css/madrasah.css', '/js/madrasah.js', '/js/quran.js', '/js/practice.js', '/js/call.js', '/js/tajweed.js', '/js/checker.js', '/js/config.js', '/manifest.webmanifest',
+  '/', '/index.html', '/css/madrasah.css', '/js/madrasah.js', '/js/quran.js', '/js/practice.js', '/js/call.js', '/js/push.js', '/js/tajweed.js', '/js/checker.js', '/js/config.js', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/favicon-32.png'
 ];
 const CDN_PRECACHE = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'];
@@ -28,12 +28,25 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-self.addEventListener('notificationclick', (e) => {
-  e.notification.close();
-  e.waitUntil((async () => {
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'Noor Hifz', body: 'You have a new notification' }; }
+  if (d.type === 'call') {
+    event.waitUntil(self.registration.showNotification(d.title || 'Incoming call', {
+      body: d.body || 'Someone is calling you', tag: 'nh-call-' + (d.call_id || ''), renotify: true, requireInteraction: true,
+      icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', vibrate: [400, 200, 400, 200, 400],
+      data: { url: '/?call=' + encodeURIComponent(d.call_id || '') }, actions: [{ action: 'answer', title: 'Open to answer' }, { action: 'dismiss', title: 'Dismiss' }],
+    }));
+  }
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  if (event.action === 'dismiss') return;
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of all) { if ('focus' in c) return c.focus(); }
-    return self.clients.openWindow('/');
+    for (const c of all) { if ('focus' in c) { await c.focus(); if ('navigate' in c) { try { await c.navigate(url); } catch (e) { } } return; } }
+    return self.clients.openWindow(url);
   })());
 });
 

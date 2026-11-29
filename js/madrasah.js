@@ -610,3 +610,76 @@ async function rmdTest() {
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null, r = rmd();
   (reg ? reg.showNotification('Noor Hifz', { body: r.msg || 'Time for your memorization session.', icon: '/icons/icon-192.png' }) : Promise.resolve(new Notification('Noor Hifz', { body: r.msg || 'Time for your memorization session.' }))).catch(() => toast('Could not show the notification', true));
 }
+
+/* ====================================================================
+   DOCUMENT LIBRARY: admins upload PDF, PowerPoint and JPEG/PNG files;
+   teachers and students open them. Files stay private; each view link lasts 10 minutes.
+   ==================================================================== */
+const LIB_KINDS = { 'application/pdf': 'PDF', 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'application/vnd.ms-powerpoint': 'PowerPoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint' };
+const LIB_MAX = 50 * 1024 * 1024;
+const libSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+let LIB = [];
+const libCanUpload = () => role() === 'admin' || (role() === 'madrasah_admin' && session.madrasah_id);
+async function libCall(body) {
+  const r = await fetch(NH_RES_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: tk(), ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error({ not_allowed: 'You do not have access to that document', unauthorised: 'Please sign in again', file_type_not_allowed: 'That file type is not allowed. Use PDF, PowerPoint, JPEG or PNG.', file_too_large: 'The file is larger than 50 MB', bad_title: 'Enter a title of 2 to 120 characters', storage_unavailable: 'Storage is unavailable right now. Try again.' }[j.error] || 'Something went wrong. Please try again.');
+  return j;
+}
+async function viewLibrary() {
+  $('#main').innerHTML = `<div class="panel st"><div class="row between"><div><h2>Library</h2><p class="hint">Documents your teachers share with you: PDFs, presentations and images.</p></div></div>
+    ${libCanUpload() ? '<div id="libUp"></div>' : ''}<input id="libQ" style="margin-top:14px" placeholder="Search documents" oninput="renderLibrary()" aria-label="Search documents"></div><div id="libList">${sk(2)}</div>`;
+  if (libCanUpload()) renderUploader();
+  ui();
+  try { LIB = await api('resource_list', { p_token: tk() }); renderLibrary(); } catch (e) { $('#libList').innerHTML = `<div class="panel empty">${esc(e.message)}</div>`; }
+}
+function renderUploader() {
+  const el = $('#libUp'); if (!el) return;
+  el.innerHTML = `<div class="card" style="margin-top:14px"><h3 style="font-size:15px">Add a document</h3>
+    <div class="grid g2" style="margin-top:10px"><div class="field"><label for="libT">Title</label><input id="libT" maxlength="120" placeholder="e.g. Tajweed: heavy and light letters"></div>
+    <div class="field"><label for="libF">File (PDF, PowerPoint, JPEG or PNG, up to 50 MB)</label><input id="libF" type="file" accept=".pdf,.ppt,.pptx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></div></div>
+    <div class="ferr" id="libE" role="alert"></div><div class="row" style="justify-content:flex-end"><button class="btn" id="libGo" onclick="uploadLibrary()">Upload</button></div></div>`;
+}
+async function uploadLibrary() {
+  ferr('libE', '');
+  const f = $('#libF').files[0], title = $('#libT').value.trim();
+  if (!f) { ferr('libE', 'Choose a file'); return; }
+  if (!LIB_KINDS[f.type]) { ferr('libE', 'That file type is not allowed. Use PDF, PowerPoint, JPEG or PNG.'); return; }
+  if (f.size > LIB_MAX) { ferr('libE', 'The file is larger than 50 MB'); return; }
+  if (title.length < 2) { ferr('libE', 'Enter a title'); return; }
+  const madrasah = role() === 'admin' ? (SCOPE || (MADS && MADS[0] && MADS[0].id)) : session.madrasah_id;
+  if (!madrasah) { ferr('libE', 'Choose a madrasah first (use Analytics or Madrasahs to pick one)'); return; }
+  const b = $('#libGo'); busy(b, true);
+  try {
+    const up = await libCall({ action: 'upload', madrasah_id: madrasah, title, mime: f.type, size: f.size });
+    const put = await fetch(up.upload_url, { method: 'PUT', headers: { 'content-type': f.type }, body: f });
+    if (!put.ok) throw new Error('The upload did not complete. Please try again.');
+    await api('resource_register', { p_token: tk(), p_madrasah: madrasah, p_title: title, p_kind: up.kind, p_path: up.path, p_size: f.size });
+    toast('Document added'); burst(); viewLibrary();
+  } catch (e) { ferr('libE', e.message); busy(b, false, 'Upload'); }
+}
+function renderLibrary() {
+  const q = (($('#libQ') || {}).value || '').toLowerCase();
+  const l = LIB.filter(d => d.title.toLowerCase().includes(q));
+  $('#libList').innerHTML = l.length ? l.map((d, i) => `<div class="card" style="--i:${i}"><div class="row between"><div><b>${esc(d.title)}</b><div class="meta">${LIB_KINDS[{pdf:'application/pdf',jpeg:'image/jpeg',png:'image/png',ppt:'application/vnd.ms-powerpoint'}[d.kind]] || d.kind} · ${libSize(d.size)} · added ${dFmt(d.created_at)}</div></div>
+      <div class="row"><button class="btn sm" onclick="openDocument('${d.id}','${esc(d.title).replace(/'/g, '')}','${d.kind}')">Open</button>${libCanUpload() && (role() === 'admin' || d.madrasah_id === session.madrasah_id) ? `<button class="btn sm danger" onclick="deleteDocument('${d.id}')">Delete</button>` : ''}</div></div></div>`).join('') : `<div class="panel empty">${LIB.length ? 'No documents match your search.' : 'No documents have been shared yet.'}</div>`;
+  ui();
+}
+async function openDocument(id, title, kind) {
+  try {
+    const { url } = await libCall({ action: 'view', id });
+    if (kind === 'ppt') { openModal(`<h3>${esc(title)}</h3><p class="hint">PowerPoint files open best in their own app.</p><div class="row" style="justify-content:flex-end;margin-top:14px"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Download</a><button class="btn ghost" onclick="closeModal()">Close</button></div>`); return; }
+    const view = kind === 'pdf' ? `<iframe title="${esc(title)}" src="${esc(url)}" class="docframe"></iframe>` : `<img alt="${esc(title)}" src="${esc(url)}" class="docimg">`;
+    openModal(`<div class="row between"><h3 style="margin:0">${esc(title)}</h3><button class="btn sm ghost" onclick="closeModal()">Close</button></div><div style="margin-top:12px">${view}</div><p class="hint" style="margin-top:8px">This link expires in 10 minutes. Reopen the document if it stops loading.</p>`);
+    document.querySelector('#modal').classList.add('wide');
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteDocument(id) {
+  if (!confirm('Remove this document for everyone? This cannot be undone.')) return;
+  try { const path = await api('resource_delete', { p_token: tk(), p_id: id }); if (path) toast('Document removed'); LIB = LIB.filter(d => d.id !== id); renderLibrary(); } catch (e) { toast(e.message, true); }
+}
+/* during a call: pick a document without leaving the call screen */
+async function openLibrary() {
+  try { LIB = await api('resource_list', { p_token: tk() }); } catch (e) { toast(e.message, true); return; }
+  openModal(`<h3>Documents</h3><p class="hint">The call keeps running while you read.</p><div style="max-height:55vh;overflow-y:auto;margin-top:10px">${LIB.length ? LIB.map(d => `<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><span><b>${esc(d.title)}</b><span class="meta"> · ${esc(d.kind.toUpperCase())}</span></span><button class="btn sm" onclick="openDocument('${d.id}','${esc(d.title).replace(/'/g, '')}','${d.kind}')">Open</button></div>`).join('') : '<p class="hint">No documents have been shared yet.</p>'}</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
+}

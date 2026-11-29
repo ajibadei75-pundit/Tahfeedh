@@ -261,6 +261,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 <script src="/js/practice.js"></script>
 <script src="/js/config.js"></script>
 <script src="/js/checker.js"></script>
+<script src="/js/push.js"></script>
 <script src="/js/call.js"></script>
 <script src="/js/madrasah.js"></script>
 <script>
@@ -318,11 +319,11 @@ function cycleTheme(){const c=localStorage.getItem('nh_theme')||'system';applyTh
 /* ---------- navigation by role ---------- */
 const NAV={
   guest:[['planner','Calculator'],['quran','Qur’an'],['practice','Memorize'],['scholars','Scholars'],['verify','Verify certificate'],['signin','Sign in']],
-  student:[['progress','Progress'],['quran','Qur’an'],['practice','Memorize'],['planner','Calculator'],['scholars','Scholars'],['requests','Certificates'],['profile','Profile']],
-  teacher:[['tdash','Record session'],['roster','Students'],['tsessions','My sessions'],['quran','Qur’an'],['profile','Profile']],
-  madrasah_admin:[['mdash','Overview'],['members','Members'],['analytics','Analytics'],['msessions','Sessions'],['profile','Profile']],
+  student:[['progress','Progress'],['library','Library'],['quran','Qur’an'],['practice','Memorize'],['planner','Calculator'],['scholars','Scholars'],['requests','Certificates'],['profile','Profile']],
+  teacher:[['tdash','Record session'],['roster','Students'],['library','Library'],['tsessions','My sessions'],['quran','Qur’an'],['profile','Profile']],
+  madrasah_admin:[['mdash','Overview'],['members','Members'],['library','Library'],['analytics','Analytics'],['msessions','Sessions'],['profile','Profile']],
   scholar:[['tdash','Record session'],['queue','Certifications'],['tsessions','My sessions'],['quran','Qur’an'],['profile','Profile']],
-  admin:[['overview','Overview'],['madrasahs','Madrasahs'],['analytics','Analytics'],['members','Members'],['msessions','Sessions'],['users','Accounts'],['allreq','Certifications'],['audit','Audit log'],['profile','Profile']]
+  admin:[['overview','Overview'],['madrasahs','Madrasahs'],['library','Library'],['analytics','Analytics'],['members','Members'],['msessions','Sessions'],['users','Accounts'],['allreq','Certifications'],['audit','Audit log'],['profile','Profile']]
 };
 function navItems(){return role()==='user'?NAV.student:NAV[role()]}
 const defaultView=()=>({guest:'planner',user:'progress',scholar:'tdash',admin:'overview',teacher:'tdash',madrasah_admin:'mdash'})[role()];
@@ -669,7 +670,7 @@ function viewAuth(){
   </div>`;
   animate();(authTab==='signin'?$('#siU'):$('#suN')).focus();
 }
-const VIEWS={planner:viewPlanner,quran:viewQuran,scholars:viewScholars,requests:viewRequests,queue:viewQueue,overview:viewOverview,users:viewUsers,allreq:viewAllReq,audit:viewAudit,verify:viewVerify,profile:viewProfile,signin:viewAuth,practice:viewPractice,
+const VIEWS={library:viewLibrary,planner:viewPlanner,quran:viewQuran,scholars:viewScholars,requests:viewRequests,queue:viewQueue,overview:viewOverview,users:viewUsers,allreq:viewAllReq,audit:viewAudit,verify:viewVerify,profile:viewProfile,signin:viewAuth,practice:viewPractice,
   /* madrasah module (js/madrasah.js) */
   progress:viewProgress,tdash:viewTeacher,roster:viewRoster,tsessions:viewTSessions,madrasahs:viewMadrasahs,analytics:viewAnalytics,members:viewMembers,msessions:viewMSessions,mdash:viewMDash};
 
@@ -726,6 +727,7 @@ setInterval(ping,45000);document.addEventListener('visibilitychange',ping);
   else go(defaultView());
   if(typeof flushQueue==='function')flushQueue();
   ping();if(typeof ensureGender==='function')ensureGender();if(typeof scheduleReminder==='function')scheduleReminder();
+  if(session&&typeof enableCallAlerts==='function'&&typeof Notification!=='undefined'&&Notification.permission==='granted')enableCallAlerts(false);
 })();
 </script>
 </body>

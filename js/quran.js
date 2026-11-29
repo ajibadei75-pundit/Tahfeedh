@@ -11,7 +11,7 @@ const BISM = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّ�
 const MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED]/g;
 const qBare = x => x.replace(/\u0671/g, 'ا').replace(MARKS, '').replace(/\u0640/g, '');
 const TJ = { h: ['Hamzat al-wasl', '#8a8a8a'], s: ['Silent letter', '#8a8a8a'], l: ['Lam shamsiyyah', '#8a8a8a'], n: ['Normal madd (2)', '#3d6bff'], p: ['Permissible madd (2/4/6)', '#4050ff'], m: ['Necessary madd (6)', '#1a2bd1'], q: ['Qalqalah', '#dd0008'], o: ['Obligatory madd (4–5)', '#2144c1'], c: ['Ikhfa shafawi', '#d500b7'], f: ['Ikhfa', '#9400a8'], w: ['Idgham shafawi', '#58b800'], i: ['Iqlab', '#1fa9e0'], a: ['Idgham with ghunnah', '#169777'], u: ['Idgham without ghunnah', '#169200'], d: ['Idgham mutajanisayn', '#a1a1a1'], b: ['Idgham mutaqaribayn', '#a1a1a1'], g: ['Ghunnah', '#ff7e1e'] };
-const QDEF = { reciter: 'ar.alafasy', trans: 'en.sahih', size: 30, mode: 'mushaf', speed: 1, repeat: 1, theme: 'paper', lh: 2.4, marks: true, tajweed: false, gap: 0, lead: 0.05, autonext: true };
+const QDEF = { reciter: 'ar.alafasy', trans: 'en.sahih', size: 32, mode: 'mushaf', speed: 1, repeat: 1, theme: 'paper', lh: 2.4, marks: true, tajweed: false, gap: 0, lead: 0.05, autonext: true };
 let QP = (() => { try { return Object.assign({}, QDEF, JSON.parse(localStorage.getItem('nh_qprefs') || '{}')); } catch (e) { return { ...QDEF }; } })();
 const qSave = () => localStorage.setItem('nh_qprefs', JSON.stringify(QP));
 let Q = { kind: 'surah', n: 1, ayahs: [], meta: null, sel: 0, focus: null }, QS = null, QED = null, QI = -1, QLeft = 1;
@@ -156,9 +156,10 @@ async function qLoad(kind, n) {
   }
 }
 function qRender() {
-  const mush = QP.mode === 'mushaf', sz = QP.size; let h = '', buf = '';
+  const mush = QP.mode === 'mushaf', sz = QP.size; let h = '', buf = '', lastPg = null;
   const flush = () => { if (buf) { h += `<div class="mushaf" style="font-size:${sz}px;line-height:${QP.lh}" lang="ar" dir="rtl">${buf}</div>`; buf = ''; } };
   Q.ayahs.forEach((a, i) => {
+    if (a.page !== lastPg) { flush(); h += `<div class="pg-head" role="heading" aria-level="3"><span>${esc(a.sn)}</span><span>Juz ${a.juz}</span><span>Page ${a.page}</span></div>`; lastPg = a.page; }
     if (a.n === 1) { flush(); h += `<header class="sbanner"><div class="sb-ar" lang="ar">${esc(a.sa)}</div><div class="sb-en">${a.s}. ${esc(a.sn)}${Q.meta && Q.meta.tt ? ' — ' + esc(Q.meta.tt) : ''}</div>${Q.meta ? `<div class="meta">${Q.meta.count} ayahs · ${esc(Q.meta.type)}</div>` : ''}</header>${a.s !== 1 && a.s !== 9 ? `<div class="bism" lang="ar" style="font-size:${Math.round(sz * .85)}px">${BISM}</div>` : ''}`; }
     if (mush) buf += `<span class="ay" id="ay${i}" onclick="qTap(${i})" onkeydown="if(event.key==='Enter')qTap(${i})" tabindex="0" role="button" aria-label="Ayah ${a.n}">${ayHtml(a)}</span><span class="aend" aria-hidden="true">﴿${AR_DIG(a.n)}﴾</span> `;
     else { flush(); h += `<article class="vcard" id="ay${i}"><div class="vhead"><span class="num">${a.n}</span><div class="row" style="gap:6px"><button class="play" onclick="qPlay(${i})" aria-label="Play ayah ${a.n}">Play</button><button class="play" onclick="qTap(${i})" aria-label="More for ayah ${a.n}">More</button></div></div><div class="vtext" style="font-size:${sz}px;line-height:${QP.lh}" lang="ar" dir="rtl" onclick="this.parentNode.classList.toggle('revealed')">${ayHtml(a)}</div>${a.tr ? `<div class="tr">${esc(a.tr)}</div>` : ''}</article>`; }
@@ -247,5 +248,12 @@ function qTajweed() {
   const body = !n ? '<p class="hint">Tajweed notes are shown per surah. Choose Surah in the navigation.</p>'
     : notes ? `<ul style="padding-left:20px;margin:8px 0">${notes.map(x => `<li style="margin-bottom:8px">${esc(x)}</li>`).join('')}</ul>`
     : '<p class="hint">No notes yet for this surah. Notes are added only where a reference covers them.</p>';
-  openModal(`<h3>Tajweed notes${n ? ' — surah ' + n : ''}</h3>${body}<p class="hint" style="margin-top:12px">Source: ${esc(TAJWEED_SOURCE)} Notes are summaries, not a replacement for a teacher.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
+  openModal(`<h3>Tajweed notes${n ? ' — surah ' + n : ''}</h3>${body}<p class="hint" style="margin-top:12px">Source: ${esc(TAJWEED_SOURCE)} Notes are summaries, not a replacement for a teacher.</p><div class="row" style="justify-content:space-between"><button class="btn ghost" onclick="qRules()">Rules glossary</button><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
+}
+
+/* Rules glossary (from js/tajweed.js) */
+function qRules() {
+  openModal(`<h3>Tajweed rules</h3><p class="hint">Short summaries. Page numbers refer to the teacher’s class notes.</p>
+    <div style="max-height:60vh;overflow-y:auto;margin-top:10px">${TAJWEED_RULES.map(r => `<div style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><div class="row between"><b>${esc(r.name)}</b><span class="meta">p. ${r.page}</span></div><div class="meta" style="margin-top:4px;font-size:13px">${esc(r.summary)}</div></div>`).join('')}</div>
+    <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" onclick="qTajweed()">Back to notes</button><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
 }

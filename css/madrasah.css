@@ -264,3 +264,16 @@ html[data-theme="light"] .slabel, html[data-theme="light"] .wordmark small { col
 .chk.missed { text-decoration: underline; text-decoration-color: var(--c-corrections); text-decoration-thickness: 2px; }
 .chk.wrong { background: color-mix(in srgb, var(--coral) 16%, transparent); color: var(--coral); }
 .chk.extra { text-decoration: line-through; color: var(--ink-soft); }
+
+/* Reader: page headers, clearer Mushaf text (Section: Qur'an layout) */
+.pg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); background: var(--line-soft); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 16px 0 8px; }
+.pg-head span:first-child { color: var(--heading); }
+.mushaf { font-family: 'Amiri Quran', 'Amiri', 'Traditional Arabic', serif; word-spacing: .08em; }
+@media (max-width: 600px) { .pg-head { font-size: 12px; } }
+
+/* Document library and viewer */
+.modal.wide { max-width: 900px; width: 100%; }
+.docframe { width: 100%; height: 68vh; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.docimg { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 10px; border: 1px solid var(--line); }
+@media (max-width: 760px) { .docframe { height: 62vh; } }
+
