@@ -96,7 +96,7 @@ async function viewQuran() {
   if (last && !(prefill && prefill.surah)) Q.resume = last.g;
   const opt = (arr, cur) => arr.map(r => `<option value="${esc(r[0])}" ${r[0] === cur ? 'selected' : ''}>${esc(r[1])}</option>`).join('');
   $('#main').innerHTML = `<div class="panel st qctl">
-    <div class="row between"><h2 style="margin:0">Qur’an</h2><div class="row" style="gap:6px"><button class="btn sm ghost" onclick="qTajweed()">Tajweed notes</button><button class="btn sm ghost" onclick="qDisplay()">Display</button><button class="btn sm ghost" onclick="qShowBm()">Bookmarks</button></div></div>
+    <div class="row between"><h2 style="margin:0">Qur’an</h2><div class="row" style="gap:6px"><button class="btn sm ghost" onclick="qTajweed()">Tajweed notes</button><button class="btn sm ghost" onclick="qSaveOffline()">Save offline</button><button class="btn sm ghost" onclick="qDisplay()">Display</button><button class="btn sm ghost" onclick="qShowBm()">Bookmarks</button></div></div>
     <div class="row" style="margin-top:12px"><div class="chips" style="margin:0" role="group" aria-label="Navigate by">${[['surah', 'Surah'], ['juz', 'Juz'], ['page', 'Page']].map(k => `<button class="qk ${start.kind === k[0] ? 'on' : ''}" data-k="${k[0]}" onclick="qKind('${k[0]}')">${k[1]}</button>`).join('')}</div>
       <div class="chips" style="margin:0" role="group" aria-label="Reading mode">${[['mushaf', 'Mushaf'], ['verse', 'Verse by verse']].map(k => `<button class="qm ${QP.mode === k[0] ? 'on' : ''}" onclick="qMode('${k[0]}')">${k[1]}</button>`).join('')}</div></div>
     <div class="row qnav" style="margin-top:12px"><button class="btn sm ghost" onclick="qMove(-1)" aria-label="Previous">Prev</button><span id="qnumwrap" style="flex:1;min-width:0"></span><button class="btn sm ghost" onclick="qMove(1)" aria-label="Next">Next</button></div>
@@ -145,9 +145,12 @@ function qSize(d) { QP.size = Math.min(54, Math.max(20, QP.size + d)); qSave(); 
 async function qLoad(kind, n) {
   Q.kind = kind; Q.n = +n; qStop(); $('#qbody').innerHTML = sk(4);
   try {
-    const r = await qFetch(kind, n, { tajweed: QP.tajweed });
-    Q.ayahs = r.ayahs; Q.meta = r.meta; Q.sel = 0;
+    let r, offline = false;
+    try { r = await qFetch(kind, n, { tajweed: QP.tajweed }); }
+    catch (err) { const saved = await qReadOffline(kind, n); if (!saved) throw err; r = saved; offline = true; }
+    Q.ayahs = r.ayahs; Q.meta = r.meta; Q.sel = 0; Q.offline = offline;
     localStorage.setItem('nh_qlast', JSON.stringify({ kind, n: Q.n })); qRender();
+    if (Q.offline) { const bar = document.createElement('div'); bar.className = 'offlinenote'; bar.textContent = 'Reading the saved text. Audio needs an internet connection.'; $('#qbody').prepend(bar); }
     const f = Q.focus, i = f ? Q.ayahs.findIndex(a => a.s === f.s && a.n === f.n) : Q.resume ? Q.ayahs.findIndex(a => a.g === Q.resume) : -1;
     Q.focus = null; Q.resume = null;
     if (i >= 0) { const el = $('#ay' + i); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('playing'); setTimeout(() => { if (QI !== i) el.classList.remove('playing'); }, 1800); } }
@@ -257,3 +260,30 @@ function qRules() {
     <div style="max-height:60vh;overflow-y:auto;margin-top:10px">${TAJWEED_RULES.map(r => `<div style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><div class="row between"><b>${esc(r.name)}</b><span class="meta">p. ${r.page}</span></div><div class="meta" style="margin-top:4px;font-size:13px">${esc(r.summary)}</div></div>`).join('')}</div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" onclick="qTajweed()">Back to notes</button><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
 }
+
+/* Offline reading: save a surah's text (no audio) so it can be read without internet. */
+const QOFF_CACHE = 'nh-quran-offline';
+const qOffKey = n => '/offline-quran/surah-' + n;
+async function qReadOffline(kind, n) {
+  if (kind !== 'surah' || !('caches' in window)) return null;
+  const c = await caches.open(QOFF_CACHE), hit = await c.match(qOffKey(n));
+  return hit ? hit.json() : null;
+}
+function qSavedList() { try { return JSON.parse(localStorage.getItem('nh_offline_list') || '[]'); } catch (e) { return []; } }
+async function qSaveOffline() {
+  if (Q.kind !== 'surah' || !Q.ayahs.length) { toast('Open a surah first', true); return; }
+  if (!('caches' in window)) { toast('Offline saving is not supported in this browser', true); return; }
+  try {
+    const r = await qFetch('surah', Q.n, { tajweed: false });
+    const text = { ayahs: r.ayahs.map(a => ({ ...a, audio: undefined })), meta: r.meta, savedAt: Date.now() };
+    const c = await caches.open(QOFF_CACHE);
+    await c.put(qOffKey(Q.n), new Response(JSON.stringify(text), { headers: { 'content-type': 'application/json' } }));
+    const list = qSavedList(); if (!list.includes(Q.n)) list.push(Q.n); localStorage.setItem('nh_offline_list', JSON.stringify(list.sort((a, b) => a - b)));
+    toast(`Surah ${Q.n} saved for offline reading`);
+  } catch (e) { toast('Could not save this surah. Check your connection and try again.', true); }
+}
+async function qRemoveOffline(n) {
+  const c = await caches.open(QOFF_CACHE); await c.delete(qOffKey(n));
+  localStorage.setItem('nh_offline_list', JSON.stringify(qSavedList().filter(x => x !== n))); toast(`Surah ${n} removed from offline`);
+}
+

@@ -11,3 +11,5 @@ window.NH_RES_URL = 'https://jpnddovbivuihfkbsuiu.supabase.co/functions/v1/resou
 // Call alerts: public key (safe to share) and the sending function.
 window.NH_PUSH_KEY = 'BBFMeKS_iHHynnOlhTOlCwuTvUuJi5eZbjIu6OiHWvY6mi-lAkxiRpEy3zzvEQknGZrrtaKa1u-i1Z73nggCeCk';
 window.NH_PUSH_URL = 'https://jpnddovbivuihfkbsuiu.supabase.co/functions/v1/call-push';
+// Notices: save and push a message to a chosen audience (server-side function).
+window.NH_SEND_URL = 'https://jpnddovbivuihfkbsuiu.supabase.co/functions/v1/send-notice';

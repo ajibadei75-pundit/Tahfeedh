@@ -141,7 +141,8 @@ header.top{padding-top:env(safe-area-inset-top)}
 
 /* ================= Fit any device ================= */
 html{font-size:clamp(15px,.5vw + 12.8px,18px);-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{min-height:100vh;min-height:100dvh;overflow-x:hidden}
+body{min-height:100vh;min-height:100dvh}
+main.wrap{overflow-x:clip}
 .wrap,.brandrow,.tabsbar{width:100%;max-width:min(1180px,100%);padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 .grid>*,.row>*,.panel,.card,.stat{min-width:0}
 .g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
@@ -278,8 +279,8 @@ html[data-theme="light"] .slabel, html[data-theme="light"] .wordmark small { col
 @media (max-width: 760px) { .docframe { height: 62vh; } }
 
 /* Call panel: draggable, minimisable, always above documents. Documents open above the panel while on a call. */
-.calldock { position: fixed; z-index: 80; width: min(340px, calc(100vw - 16px)); background: var(--accent); color: var(--on-accent); border-radius: 16px; box-shadow: 0 14px 44px rgba(0,0,0,.35); animation: rise .3s var(--ease); touch-action: none; }
-.cd-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: grab; user-select: none; }
+.calldock { position: fixed; z-index: 80; width: min(340px, calc(100vw - 16px)); background: var(--accent); color: var(--on-accent); border-radius: 16px; box-shadow: 0 14px 44px rgba(0,0,0,.35); animation: rise .3s var(--ease); }
+.cd-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: grab; user-select: none; touch-action: none; }
 .cd-head:active { cursor: grabbing; }
 .cd-grip { opacity: .6; letter-spacing: -2px; font-size: 14px; }
 .cd-id { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
@@ -300,4 +301,18 @@ body.in-call #modalBg { align-items: flex-start; padding: 16px 12px 170px; }
 body.in-call .modal { max-height: calc(100vh - 190px); }
 body.in-call .docframe { height: calc(100vh - 290px); min-height: 260px; }
 @media (max-width: 760px) { body.in-call #modalBg { padding-bottom: 160px; } }
+
+/* Floating document window: movable, minimisable, stays above the page but below the call panel */
+.floatwin { position: fixed; z-index: 75; top: 72px; right: 12px; width: min(560px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,.28); overflow: hidden; }
+.fw-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--line-soft); cursor: grab; user-select: none; touch-action: none; }
+.fw-head:active { cursor: grabbing; }
+.fw-title { flex: 1; min-width: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--heading); }
+.fw-head .cd-icon { color: var(--ink); border-color: var(--line); }
+.floatwin.min .fw-body { display: none; }
+.floatwin.min { width: min(320px, calc(100vw - 24px)); }
+.fw-body { padding: 10px; max-height: 70vh; overflow: auto; -webkit-overflow-scrolling: touch; }
+.fw-body .docframe { height: 58vh; min-height: 260px; }
+.fw-body .docimg { max-height: 60vh; }
+@media (max-width: 760px) { .floatwin { top: auto; bottom: 88px; right: 8px; left: 8px; width: auto; } .fw-body .docframe { height: 46vh; } }
+.offlinenote { font-size: 12.5px; background: color-mix(in srgb, var(--gold) 14%, transparent); border: 1px solid var(--gold); color: var(--ink); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
 

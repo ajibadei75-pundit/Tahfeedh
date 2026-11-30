@@ -670,8 +670,7 @@ async function openDocument(id, title, kind) {
     const { url } = await libCall({ action: 'view', id });
     if (kind === 'ppt') { openModal(`<h3>${esc(title)}</h3><p class="hint">PowerPoint files open best in their own app.</p><div class="row" style="justify-content:flex-end;margin-top:14px"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Download</a><button class="btn ghost" onclick="closeModal()">Close</button></div>`); return; }
     const view = kind === 'pdf' ? `<iframe title="${esc(title)}" src="${esc(url)}" class="docframe"></iframe>` : `<img alt="${esc(title)}" src="${esc(url)}" class="docimg">`;
-    openModal(`<div class="row between"><h3 style="margin:0">${esc(title)}</h3><button class="btn sm ghost" onclick="closeModal()">Close</button></div><div style="margin-top:12px">${view}</div><p class="hint" style="margin-top:8px">This link expires in 10 minutes. Reopen the document if it stops loading.</p>`);
-    document.querySelector('#modal').classList.add('wide');
+    floatWin(title, `${view}<p class="hint" style="margin-top:8px">This link expires in 10 minutes. Reopen the document if it stops loading.</p>`);
   } catch (e) { toast(e.message, true); }
 }
 async function deleteDocument(id) {
@@ -682,4 +681,81 @@ async function deleteDocument(id) {
 async function openLibrary() {
   try { LIB = await api('resource_list', { p_token: tk() }); } catch (e) { toast(e.message, true); return; }
   openModal(`<h3>Documents</h3><p class="hint">The call keeps running while you read.</p><div style="max-height:55vh;overflow-y:auto;margin-top:10px">${LIB.length ? LIB.map(d => `<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><span><b>${esc(d.title)}</b><span class="meta"> · ${esc(d.kind.toUpperCase())}</span></span><button class="btn sm" onclick="openDocument('${d.id}','${esc(d.title).replace(/'/g, '')}','${d.kind}')">Open</button></div>`).join('') : '<p class="hint">No documents have been shared yet.</p>'}</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
+}
+
+/* Movable, minimisable window (used for documents). Keeps the rest of the app usable. */
+function makeDraggable(el, handle) {
+  let ox = 0, oy = 0, drag = false;
+  handle.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    drag = true; ox = e.clientX - el.offsetLeft; oy = e.clientY - el.offsetTop; handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove', e => {
+    if (!drag) return;
+    el.style.left = Math.min(Math.max(4, e.clientX - ox), innerWidth - el.offsetWidth - 4) + 'px';
+    el.style.top = Math.min(Math.max(4, e.clientY - oy), innerHeight - 40) + 'px';
+    el.style.right = 'auto'; el.style.bottom = 'auto';
+  });
+  const stop = () => { drag = false; };
+  handle.addEventListener('pointerup', stop); handle.addEventListener('pointercancel', stop);
+}
+function floatWin(title, html) {
+  document.querySelectorAll('.floatwin').forEach(e => e.remove());
+  const w = document.createElement('div');
+  w.className = 'floatwin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title);
+  w.innerHTML = `<div class="fw-head" title="Drag to move"><span class="cd-grip" aria-hidden="true">⋮⋮</span><b class="fw-title">${esc(title)}</b>
+      <button class="cd-icon" onclick="this.closest('.floatwin').classList.toggle('min')" aria-label="Minimise window" title="Minimise">–</button>
+      <button class="cd-icon" onclick="this.closest('.floatwin').remove()" aria-label="Close window" title="Close">×</button></div>
+    <div class="fw-body">${html}</div>`;
+  document.body.appendChild(w);
+  makeDraggable(w, w.querySelector('.fw-head'));
+  return w;
+}
+
+/* ====================================================================
+   NOTICES: admins send a message to students, teachers, or both.
+   Everyone sees the notices meant for them. Phones with call alerts on also get a push.
+   ==================================================================== */
+const AUD_LABEL = { students: 'Students', teachers: 'Teachers', both: 'Students and teachers' };
+let NOTICES = [];
+const canSendNotice = () => role() === 'admin' || (role() === 'madrasah_admin' && session.madrasah_id);
+async function viewNotices() {
+  $('#main').innerHTML = `<div class="panel st"><h2>Notices</h2><p class="hint">${canSendNotice() ? 'Send a message to students, teachers, or both. It also appears on their phones.' : 'Messages from your madrasah.'}</p>
+    ${canSendNotice() ? '<div id="ntCompose"></div>' : ''}</div><div id="ntList">${sk(2)}</div>`;
+  if (canSendNotice()) renderComposer();
+  ui();
+  try { NOTICES = await api('notify_list', { p_token: tk() }); renderNotices(); } catch (e) { $('#ntList').innerHTML = `<div class="panel empty">${esc(e.message)}</div>`; }
+}
+async function renderComposer() {
+  const el = $('#ntCompose'); if (!el) return;
+  let madOpts = '';
+  if (role() === 'admin') { await ensureMads(); madOpts = `<div class="field"><label for="ntM">Madrasah</label><select id="ntM">${(MADS || []).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>`; }
+  el.innerHTML = `<div class="card" style="margin-top:14px">${madOpts}
+    <div class="field"><label for="ntT">Title</label><input id="ntT" maxlength="80" placeholder="e.g. Exam week"></div>
+    <div class="field"><label for="ntB">Message</label><textarea id="ntB" maxlength="400" placeholder="Write the message everyone should read"></textarea></div>
+    <div class="field"><label id="ntAL">Send to</label><div class="seg" role="radiogroup" aria-labelledby="ntAL">${['students', 'teachers', 'both'].map((a, i) => `<label class="segopt"><input type="radio" name="ntA" value="${a}" ${i === 2 ? 'checked' : ''}><span>${AUD_LABEL[a]}</span></label>`).join('')}</div></div>
+    <div class="ferr" id="ntE" role="alert"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="ntGo" onclick="sendNotice()">Send notice</button></div></div>`;
+}
+async function sendNotice() {
+  ferr('ntE', '');
+  const title = $('#ntT').value.trim(), text = $('#ntB').value.trim();
+  const aud = (document.querySelector('input[name=ntA]:checked') || {}).value;
+  const madrasah = role() === 'admin' ? ($('#ntM') || {}).value : session.madrasah_id;
+  if (title.length < 2) { ferr('ntE', 'Enter a title'); return; }
+  if (!text) { ferr('ntE', 'Write the message'); return; }
+  if (!madrasah) { ferr('ntE', 'Choose a madrasah'); return; }
+  if (!confirm(`Send “${title}” to ${AUD_LABEL[aud]}?`)) return;
+  const b = $('#ntGo'); busy(b, true);
+  try {
+    const r = await fetch(NH_SEND_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: tk(), madrasah_id: madrasah, title, body: text, audience: aud }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error({ not_allowed: 'You cannot send notices for that madrasah', bad_text: 'Check the title and message length', bad_audience: 'Choose who should receive it' }[j.error] || 'The notice could not be sent. Try again.');
+    toast(`Notice sent${j.devices ? ` to ${j.sent} of ${j.devices} phone${j.devices === 1 ? '' : 's'}` : ''}`);
+    $('#ntT').value = ''; $('#ntB').value = ''; viewNotices();
+  } catch (e) { ferr('ntE', e.message); busy(b, false, 'Send notice'); }
+}
+function renderNotices() {
+  $('#ntList').innerHTML = NOTICES.length ? NOTICES.map((n, i) => `<div class="card" style="--i:${i}"><div class="row between"><b>${esc(n.title)}</b><span class="badge b-review">${AUD_LABEL[n.audience]}</span></div><p style="margin:8px 0 4px;white-space:pre-wrap">${esc(n.body)}</p><div class="meta">${dFmt(n.created_at)}</div></div>`).join('') : '<div class="panel empty">No notices yet.</div>';
+  ui();
 }

@@ -1,5 +1,5 @@
 /* Noor Hifz service worker — offline shell, runtime caching, safe updates */
-const VERSION = 'nh-v18';
+const VERSION = 'nh-v20';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const QURAN_CACHE = 'nh-quran'; // kept across versions so downloaded surahs stay available offline
@@ -21,7 +21,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = [SHELL_CACHE, RUNTIME_CACHE, QURAN_CACHE];
+    const keep = [SHELL_CACHE, RUNTIME_CACHE, QURAN_CACHE, 'nh-quran-offline'];   // saved surahs survive updates
     const names = await caches.keys();
     await Promise.all(names.filter((n) => !keep.includes(n)).map((n) => caches.delete(n)));
     await self.clients.claim();
@@ -31,6 +31,13 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'Noor Hifz', body: 'You have a new notification' }; }
+  if (d.type === 'notice') {
+    event.waitUntil(self.registration.showNotification(d.title || 'Noor Hifz', {
+      body: d.body || 'You have a new notice', tag: 'nh-notice-' + (d.id || ''), icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+      data: { url: '/?go=notices' },
+    }));
+    return;
+  }
   if (d.type === 'call') {
     event.waitUntil(self.registration.showNotification(d.title || 'Incoming call', {
       body: d.body || 'Someone is calling you', tag: 'nh-call-' + (d.call_id || ''), renotify: true, requireInteraction: true,
