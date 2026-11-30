@@ -1,5 +1,5 @@
 /* Noor Hifz service worker — offline shell, runtime caching, safe updates */
-const VERSION = 'nh-v17';
+const VERSION = 'nh-v18';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const QURAN_CACHE = 'nh-quran'; // kept across versions so downloaded surahs stay available offline
@@ -35,7 +35,7 @@ self.addEventListener('push', (event) => {
     event.waitUntil(self.registration.showNotification(d.title || 'Incoming call', {
       body: d.body || 'Someone is calling you', tag: 'nh-call-' + (d.call_id || ''), renotify: true, requireInteraction: true,
       icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', vibrate: [400, 200, 400, 200, 400],
-      data: { url: '/?call=' + encodeURIComponent(d.call_id || '') }, actions: [{ action: 'answer', title: 'Open to answer' }, { action: 'dismiss', title: 'Dismiss' }],
+      data: { url: '/?call=' + encodeURIComponent(d.call_id || '') }, actions: [{ action: 'answer', title: 'Answer in app' }, { action: 'dismiss', title: 'Ignore' }],
     }));
   }
 });
