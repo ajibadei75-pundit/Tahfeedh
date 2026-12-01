@@ -669,8 +669,12 @@ async function openDocument(id, title, kind) {
   try {
     const { url } = await libCall({ action: 'view', id });
     if (kind === 'ppt') { openModal(`<h3>${esc(title)}</h3><p class="hint">PowerPoint files open best in their own app.</p><div class="row" style="justify-content:flex-end;margin-top:14px"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Download</a><button class="btn ghost" onclick="closeModal()">Close</button></div>`); return; }
-    const view = kind === 'pdf' ? `<iframe title="${esc(title)}" src="${esc(url)}" class="docframe"></iframe>` : `<img alt="${esc(title)}" src="${esc(url)}" class="docimg">`;
-    floatWin(title, `${view}<p class="hint" style="margin-top:8px">This link expires in 10 minutes. Reopen the document if it stops loading.</p>`);
+    const zoomBar = kind === 'pdf'
+      ? `<div class="zoombar"><a class="btn sm ghost" href="${esc(url)}" target="_blank" rel="noopener">Open in full screen</a><span class="hint">Use the zoom in the PDF viewer.</span></div>`
+      : `<div class="zoombar" role="group" aria-label="Zoom"><button class="btn sm ghost" onclick="docZoom(-0.25)" aria-label="Zoom out">−</button><button class="btn sm ghost" onclick="docZoom(0)" aria-label="Fit to window">Fit</button><button class="btn sm ghost" onclick="docZoom(0.25)" aria-label="Zoom in">+</button><span class="hint" id="zoomLbl">100%</span></div>`;
+    const view = kind === 'pdf' ? `<iframe title="${esc(title)}" src="${esc(url)}" class="docframe"></iframe>` : `<div class="zoomwrap"><img id="docImg" alt="${esc(title)}" src="${esc(url)}" class="docimg"></div>`;
+    floatWin(title, `${zoomBar}${view}<p class="hint" style="margin-top:8px">This link expires in 10 minutes. Reopen the document if it stops loading.</p>`);
+    DOC_Z = 1;
   } catch (e) { toast(e.message, true); }
 }
 async function deleteDocument(id) {
@@ -758,4 +762,14 @@ async function sendNotice() {
 function renderNotices() {
   $('#ntList').innerHTML = NOTICES.length ? NOTICES.map((n, i) => `<div class="card" style="--i:${i}"><div class="row between"><b>${esc(n.title)}</b><span class="badge b-review">${AUD_LABEL[n.audience]}</span></div><p style="margin:8px 0 4px;white-space:pre-wrap">${esc(n.body)}</p><div class="meta">${dFmt(n.created_at)}</div></div>`).join('') : '<div class="panel empty">No notices yet.</div>';
   ui();
+}
+
+/* Image zoom in the document window. 0 = fit to width. */
+let DOC_Z = 1;
+function docZoom(step) {
+  const img = $('#docImg'); if (!img) return;
+  DOC_Z = step === 0 ? 1 : Math.min(3, Math.max(0.5, DOC_Z + step));
+  img.style.width = DOC_Z === 1 ? '100%' : (DOC_Z * 100) + '%';
+  img.style.maxWidth = DOC_Z === 1 ? '100%' : 'none';
+  const l = $('#zoomLbl'); if (l) l.textContent = Math.round(DOC_Z * 100) + '%';
 }

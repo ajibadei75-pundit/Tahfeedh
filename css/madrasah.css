@@ -315,4 +315,7 @@ body.in-call .docframe { height: calc(100vh - 290px); min-height: 260px; }
 .fw-body .docimg { max-height: 60vh; }
 @media (max-width: 760px) { .floatwin { top: auto; bottom: 88px; right: 8px; left: 8px; width: auto; } .fw-body .docframe { height: 46vh; } }
 .offlinenote { font-size: 12.5px; background: color-mix(in srgb, var(--gold) 14%, transparent); border: 1px solid var(--gold); color: var(--ink); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
+.zoombar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.zoomwrap { overflow: auto; max-height: 62vh; border-radius: 10px; background: var(--bg); }
+.zoomwrap .docimg { width: 100%; max-width: 100%; }
 

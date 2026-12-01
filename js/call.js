@@ -24,7 +24,22 @@ async function callTick() {
   if (!session || callPollBusy || !window.RTCPeerConnection) return; callPollBusy = true;
   try { handlePoll(await api('call_poll', { p_token: tk() })); } catch (e) { } finally { callPollBusy = false; }
 }
-setInterval(callTick, 3500);
+let callTimer = null;
+function scheduleCallTick() {
+  clearTimeout(callTimer);
+  callTimer = setTimeout(async () => { await callTick(); scheduleCallTick(); }, document.hidden && !CALL ? 15000 : 3500);
+}
+scheduleCallTick();
+document.addEventListener('visibilitychange', () => { scheduleCallTick(); });
+/* Lock-screen and notification controls for a live call (where the phone supports them). */
+function setCallMediaSession(live) {
+  if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
+  if (!live) { navigator.mediaSession.metadata = null; return; }
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Call: ' + (CALL && CALL.peer ? CALL.peer.name : 'Noor Hifz'), artist: 'Noor Hifz', album: 'Live call' });
+  navigator.mediaSession.setActionHandler('pause', () => callMute());
+  navigator.mediaSession.setActionHandler('play', () => callMute());
+  navigator.mediaSession.setActionHandler('stop', () => callHangup());
+}
 function handlePoll(p) {
   if (!CALL) { if (p && p.status === 'ringing' && p.direction === 'in') showRinging(p); return; }
   if (!p || p.id !== CALL.id) { if (CALL.state === 'ringing-in') { stopRing(); toast('Missed call'); callCleanup(); } return; }
@@ -128,6 +143,7 @@ function attachRemote(stream) {
   } catch (e) { }
 }
 function setLive() {
+  setCallMediaSession(true);
   if (!CALL || CALL.state === 'live') return; CALL.state = 'live'; CALL.t0 = Date.now(); setState('Connected');
   CALL.clockT = setInterval(() => { const s = Math.floor((Date.now() - CALL.t0) / 1000), el = $('#cdTime'); if (el) el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
   CALL.statT = setInterval(async () => {
@@ -228,4 +244,5 @@ function callCleanup() {
   try { c.ch && sb.removeChannel(c.ch); } catch (e) { }
   const d = $('#callDock'); if (d) d.remove(); const r = $('#callRing'); if (r) r.remove();
   document.body.classList.remove('in-call');
+  setCallMediaSession(false);
 }
