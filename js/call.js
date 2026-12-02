@@ -72,8 +72,9 @@ async function callUser(id, name, code) {
 function showRinging(p) {
   CALL = { id: p.id, room: p.room, role: 'callee', state: 'ringing-in', peer: { id: p.peer_id, name: p.peer_name, code: p.peer_code, role: p.peer_role }, notes: '', iceQ: [], muted: false };
   const d = document.createElement('div'); d.id = 'callRing'; d.className = 'callring'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-label', 'Incoming call');
-  d.innerHTML = `<div class="ringbox"><div class="ringavatar">${esc(initials(p.peer_name))}</div><div class="meta">Incoming call</div><h2 style="margin:4px 0 16px">${esc(p.peer_name)}</h2><div class="ring-actions"><button class="ring-btn allow" onclick="callAccept()" aria-label="Allow call">Allow</button><button class="ring-btn decline" onclick="callDecline()" aria-label="Decline call">Decline</button></div></div>`;
+  d.innerHTML = `<div class="ringbox"><div class="ringavatar">${esc(initials(p.peer_name))}</div><div class="meta">Incoming call</div><h2 style="margin:4px 0 16px">${esc(p.peer_name)}</h2><div class="slide-answer"><div class="sa-track" id="slideTrack"><span class="sa-hint">Slide to allow</span><button class="sa-thumb" id="slideThumb" aria-label="Slide right to allow the call">Allow</button></div><button class="ring-btn decline" onclick="callDecline()" aria-label="Decline call">Decline</button></div></div>`;
   document.body.appendChild(d); startRing();
+  bindSlide();
   if (window.NH_AUTO_ANSWER) { window.NH_AUTO_ANSWER = false; setTimeout(() => callAccept(), 400); }   // came from the notification's Answer button
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(r => r && r.showNotification('Incoming call', { body: p.peer_name + ' is calling you on Noor Hifz', tag: 'nh-call', icon: '/icons/icon-192.png' })).catch(() => { });
 }
@@ -185,7 +186,7 @@ function showDock() {
       <div class="cd-id"><b>${esc(CALL.peer.name)}</b><span class="cd-sub"><span id="cdState">Calling…</span> · <span id="cdTime">00:00</span> · <span id="cdQ"></span></span></div>
       <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call" title="Minimise">–</button>
     </div>
-    <button class="cd-mini" onclick="callToggleMin()" aria-label="Show call" title="Show call">${ini}</button>
+    <div class="cd-minbar"><button class="cd-mini" onclick="callToggleMin()" aria-label="Show call" title="Show call">${ini}</button><span class="cd-mintime" id="cdMinTime">00:00</span><button class="cd-minend" onclick="callHangup()" aria-label="End call">End</button></div>
     <div class="cd-body">
       <div class="cd-meter" aria-hidden="true"><i id="cdMeter"></i></div>
       <div class="cd-grid">
@@ -206,11 +207,13 @@ function showDock() {
   placeDock(d);
   makeDockDraggable(d);
   updateDockState();
+  CALL.mirrorT = setInterval(() => { const a = $('#cdTime'), b = $('#cdMinTime'); if (a && b) b.textContent = a.textContent; }, 1000);
 }
 function placeDock(d) {
   const w = Math.min(d.offsetWidth || 300, innerWidth - 16), h = d.offsetHeight || 200;
   let p = null; try { p = JSON.parse(localStorage.getItem('nh_dock') || 'null'); } catch (e) { }
-  const ok = p && p.x >= 0 && p.y >= 0 && p.x + w <= innerWidth && p.y + h <= innerHeight + 4;
+  const small = innerWidth <= 600;   // on phones the call always opens in the middle
+  const ok = !small && p && p.x >= 0 && p.y >= 0 && p.x + w <= innerWidth && p.y + h <= innerHeight + 4;
   const x = ok ? p.x : Math.round((innerWidth - w) / 2), y = ok ? p.y : Math.round((innerHeight - h) / 2);
   d.style.left = Math.min(Math.max(8, x), Math.max(8, innerWidth - w - 8)) + 'px';
   d.style.top = Math.min(Math.max(8, y), Math.max(8, innerHeight - h - 8)) + 'px';
@@ -301,7 +304,7 @@ function callCleanup() {
   const c = CALL; CALL = null; stopRing(); if (!c) return;
   if (c.vTrack) { try { c.vTrack.stop(); } catch (e) { } }   // release the camera when the call ends
   hideVideoWindow();
-  [c.ringTimeout, c.readyT, c.clockT, c.statT, c.meterT].forEach(t => { clearTimeout(t); clearInterval(t); });
+  [c.ringTimeout, c.readyT, c.clockT, c.statT, c.meterT, c.mirrorT].forEach(t => { clearTimeout(t); clearInterval(t); });
   try { c.self && c.self.pause(); } catch (e) { }
   try { c.stream && c.stream.getTracks().forEach(t => t.stop()); } catch (e) { }
   try { c.pc && c.pc.close(); } catch (e) { }
@@ -361,13 +364,19 @@ function callVideo() {
   startVideo();
 }
 function lowData() { try { return localStorage.getItem('nh_lowdata') === '1'; } catch (e) { return false; } }
-async function startVideo() {
+async function startVideo(confirmed) {
   if (!CALL || !CALL.pc || CALL.vTrack) return;
+  if (!confirmed) {
+    let state = 'prompt';
+    try { if (navigator.permissions && navigator.permissions.query) state = (await navigator.permissions.query({ name: 'camera' })).state; } catch (e) { }
+    if (state === 'denied') { openModal(`<h3>Camera is blocked</h3><p class="hint">Open your browser’s site settings for Noor Hifz and set Camera to Allow. Then press Camera on again.</p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" onclick="closeModal()">OK</button></div>`); return; }
+    if (state !== 'granted') { openModal(`<h3>Allow camera?</h3><p class="hint">Your camera is shared only during this call. Tap Allow, then choose Allow in the browser’s prompt.</p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Not now</button><button class="btn" onclick="closeModal();startVideo(true)">Allow camera</button></div>`); return; }
+  }
   const low = lowData();
   const size = low ? { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } } : { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20, max: 24 } };
   let cam;
   try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', ...size } }); }
-  catch (e) { toast('Allow camera access to turn on your camera', true); return; }
+  catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Camera is blocked. Allow it in the browser’s site settings.' : 'Your camera could not start. Check it is not used by another app.', true); return; }
   const track = cam.getVideoTracks()[0];
   CALL.vTrack = track; CALL.vSender = CALL.pc.addTrack(track, cam);
   try { const p = CALL.vSender.getParameters(); p.encodings = [{ maxBitrate: low ? 150000 : 450000 }]; await CALL.vSender.setParameters(p); } catch (e) { }
@@ -420,4 +429,21 @@ function popOutVideo() {
   const v = r && r.srcObject && r.style.display !== 'none' ? r : (l && l.srcObject && l.style.display !== 'none' ? l : null);
   if (!v || !document.pictureInPictureEnabled || !v.requestPictureInPicture) { toast('Floating video is not supported on this device or browser', true); return; }
   v.requestPictureInPicture().catch(() => toast('Floating video could not start. Try again with the video on.', true));
+}
+
+/* Incoming call: slide the Allow button to the end to answer. Keyboard users press Enter. */
+function bindSlide() {
+  const t = $('#slideThumb'), tr = $('#slideTrack');
+  if (!t || !tr) return;
+  const max = () => Math.max(0, tr.clientWidth - t.offsetWidth - 8);
+  let sx = 0, drag = false, start = 0;
+  t.addEventListener('pointerdown', e => { drag = true; start = e.clientX; t.setPointerCapture(e.pointerId); t.style.transition = ''; });
+  t.addEventListener('pointermove', e => { if (!drag) return; sx = Math.min(max(), Math.max(0, e.clientX - start)); t.style.transform = 'translateX(' + sx + 'px)'; });
+  const end = () => {
+    if (!drag) return; drag = false;
+    if (sx >= max() * 0.8) { t.style.transform = 'translateX(' + max() + 'px)'; callAccept(); }
+    else { t.style.transition = 'transform .2s'; t.style.transform = 'translateX(0)'; sx = 0; }
+  };
+  t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+  t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); callAccept(); } });
 }

@@ -377,4 +377,22 @@ body.recite-lock .tabsbar, body.recite-lock .bottomnav, body.recite-lock .qplaye
 .ringbox .ringavatar { font-family: var(--font-heading); }
 .cv-btn { margin-left: auto; min-height: 30px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.6); background: transparent; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
 .cv-muted { position: absolute; left: 6px; top: 6px; background: #B3402A; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+/* ===== Call, round 2: centred, minimised bar with End, slide to allow, camera prompt ===== */
+.calldock { left: 50%; transform: translateX(-50%); }
+.calldock.min { transform: none; width: auto; height: auto; border-radius: 999px; background: var(--accent); }
+.calldock.min .cd-head, .calldock.min .cd-body { display: none; }
+.calldock .cd-minbar { display: none; }
+.calldock.min .cd-minbar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; }
+.cd-mini { width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.18); color: inherit; font-weight: 700; font-size: 14px; cursor: pointer; flex-shrink: 0; }
+.cd-mintime { font-size: 13px; font-weight: 600; min-width: 42px; text-align: center; }
+.cd-minend { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #B3402A; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+.calldock.min .cd-mini { display: block; }
+.calldock .cd-round { font-size: 11.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slide-answer { display: flex; flex-direction: column; gap: 14px; align-items: stretch; margin-top: 22px; }
+.sa-track { position: relative; height: 60px; border-radius: 30px; background: rgba(0,0,0,.25); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sa-hint { font-size: 14px; color: var(--ink-soft); font-weight: 600; pointer-events: none; }
+.sa-thumb { position: absolute; left: 4px; top: 4px; height: 52px; min-width: 96px; padding: 0 18px; border: 0; border-radius: 26px; background: #2F7A46; color: #fff; font-weight: 700; font-size: 15px; cursor: grab; touch-action: none; }
+.sa-thumb:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.slide-answer .ring-btn.decline { width: 100%; min-width: 0; min-height: 48px; }
+@media (max-width: 600px) { .calldock { width: calc(100vw - 24px); } }
 
