@@ -1,5 +1,5 @@
 /* Noor Hifz service worker — offline shell, runtime caching, safe updates */
-const VERSION = 'nh-v31';
+const VERSION = 'nh-v38';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const QURAN_CACHE = 'nh-quran'; // kept across versions so downloaded surahs stay available offline
@@ -31,10 +31,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'Noor Hifz', body: 'You have a new notification' }; }
-  if (d.type === 'notice') {
+  if (d.type === 'notice' || d.type === 'reminder') {
     event.waitUntil(self.registration.showNotification(d.title || 'Noor Hifz', {
       body: d.body || 'You have a new notice', tag: 'nh-notice-' + (d.id || ''), icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
-      data: { url: '/?go=notices' },
+      data: { url: d.type === 'reminder' ? '/?go=requests' : '/?go=notices' },
     }));
     return;
   }

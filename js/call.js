@@ -72,7 +72,7 @@ async function callUser(id, name, code) {
 function showRinging(p) {
   CALL = { id: p.id, room: p.room, role: 'callee', state: 'ringing-in', peer: { id: p.peer_id, name: p.peer_name, code: p.peer_code, role: p.peer_role }, notes: '', iceQ: [], muted: false };
   const d = document.createElement('div'); d.id = 'callRing'; d.className = 'callring'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-label', 'Incoming call');
-  d.innerHTML = `<div class="ringbox"><div class="ringavatar">${esc(initials(p.peer_name))}</div><div class="meta">Incoming call</div><h2 style="margin:4px 0 16px">${esc(p.peer_name)}</h2><div class="slide-answer"><div class="sa-track" id="slideTrack"><span class="sa-hint">Slide to allow</span><button class="sa-thumb" id="slideThumb" aria-label="Slide right to allow the call">Allow</button></div><button class="ring-btn decline" onclick="callDecline()" aria-label="Decline call">Decline</button></div></div>`;
+  d.innerHTML = `<div class="ringbox"><div class="ringavatar">${esc(initials(p.peer_name))}</div><div class="ring-kicker">Incoming call · Noor Hifz</div><h2 style="margin:4px 0 16px">${esc(p.peer_name)}</h2><div class="slide-answer"><div class="sa-track" id="slideTrack"><span class="sa-hint">Slide to allow</span><button class="sa-thumb" id="slideThumb" aria-label="Slide right to allow the call">Allow</button></div><button class="ring-btn decline" onclick="callDecline()" aria-label="Decline call">Decline</button></div></div>`;
   document.body.appendChild(d); startRing();
   bindSlide();
   if (window.NH_AUTO_ANSWER) { window.NH_AUTO_ANSWER = false; setTimeout(() => callAccept(), 400); }   // came from the notification's Answer button
@@ -87,11 +87,22 @@ async function callAccept() {
   } catch (e) { stream.getTracks().forEach(t => t.stop()); toast(e.message, true); stopRing(); callCleanup(); }
 }
 async function callDecline() { const id = CALL && CALL.id; stopRing(); callCleanup(); if (id) api('call_respond', { p_token: tk(), p_id: id, p_accept: false }).catch(() => { }); }
+let CALL_RING_AUDIO = null;
 function startRing() {
-  const beep = () => { try { ringCtx = ringCtx || new (window.AudioContext || window.webkitAudioContext)(); const o = ringCtx.createOscillator(), g = ringCtx.createGain(); o.frequency.value = 440; g.gain.value = .15; o.connect(g); g.connect(ringCtx.destination); o.start(); o.stop(ringCtx.currentTime + .6); } catch (e) { } if (navigator.vibrate) navigator.vibrate([400, 200, 400]); };
-  beep(); ringTimer = setInterval(beep, 2400); document.title = 'Incoming call · Noor Hifz';
+  const fallback = () => {
+    const beep = () => { try { ringCtx = ringCtx || new (window.AudioContext || window.webkitAudioContext)(); const o = ringCtx.createOscillator(), g = ringCtx.createGain(); o.frequency.value = 660; g.gain.value = .35; o.connect(g); g.connect(ringCtx.destination); o.start(); o.stop(ringCtx.currentTime + .7); } catch (e) { } };
+    beep(); if (!ringTimer) ringTimer = setInterval(beep, 2000);
+  };
+  try {
+    CALL_RING_AUDIO = new Audio('/audio/ringtone.mp3');
+    CALL_RING_AUDIO.loop = true; CALL_RING_AUDIO.volume = 1;
+    CALL_RING_AUDIO.onerror = () => { CALL_RING_AUDIO = null; fallback(); };
+    CALL_RING_AUDIO.play().catch(() => { CALL_RING_AUDIO = null; fallback(); });
+  } catch (e) { fallback(); }
+  if (navigator.vibrate) ringTimer = ringTimer || setInterval(() => navigator.vibrate([400, 200, 400]), 2400);
+  document.title = 'Incoming call · Noor Hifz';
 }
-function stopRing() { clearInterval(ringTimer); ringTimer = null; try { ringCtx && ringCtx.close(); } catch (e) { } ringCtx = null; document.title = "Noor Hifz — Qur'an Memorization & Madrasah Tahfidh"; const r = $('#callRing'); if (r) r.remove(); }
+function stopRing() { clearInterval(ringTimer); ringTimer = null; try { if (CALL_RING_AUDIO) CALL_RING_AUDIO.pause(); } catch (e) { } CALL_RING_AUDIO = null; try { ringCtx && ringCtx.close(); } catch (e) { } ringCtx = null; document.title = "Noor Hifz — Qur'an Memorization & Madrasah Tahfidh"; const r = $('#callRing'); if (r) r.remove(); }
 
 /* ---------- signalling + WebRTC ---------- */
 function openChannel() {
@@ -178,49 +189,43 @@ const isStaffRole = () => ['teacher', 'scholar', 'madrasah_admin'].includes(sess
 function showDock() {
   if ($('#callDock')) return;
   const staff = isStaffRole(), student = !!CALL.peer.code;
-  const ini = esc(initials(CALL.peer.name));
+  const ini = esc(initials(CALL.peer.name)), nm = esc(CALL.peer.name);
   const d = document.createElement('div');
   d.id = 'callDock'; d.className = 'calldock'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Live call');
-  d.innerHTML = `<div class="cd-head" id="cdHead" title="Drag to move">
-      <div class="cd-avatar" aria-hidden="true">${ini}</div>
-      <div class="cd-id"><b>${esc(CALL.peer.name)}</b><span class="cd-sub"><span id="cdState">Calling…</span> · <span id="cdTime">00:00</span> · <span id="cdQ"></span></span></div>
+  d.innerHTML = `
+    <div class="cd-head" id="cdHead">
+      <span class="cd-live"><i aria-hidden="true"></i>Live</span>
+      <div class="cd-id"><b>${nm}</b><span class="cd-sub"><span id="cdState">Calling…</span> · <span id="cdTime">00:00</span> · <span id="cdQ"></span></span></div>
       <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call" title="Minimise">–</button>
     </div>
-    <div class="cd-minbar"><button class="cd-mini" onclick="callToggleMin()" aria-label="Show call" title="Show call">${ini}</button><span class="cd-mintime" id="cdMinTime">00:00</span><button class="cd-minend" onclick="callHangup()" aria-label="End call">End</button></div>
+    <div class="cd-stage"><div class="cd-avatar-lg" aria-hidden="true">${ini}</div></div>
     <div class="cd-body">
       <div class="cd-meter" aria-hidden="true"><i id="cdMeter"></i></div>
-      <div class="cd-grid">
-        <button class="cd-round" id="cdMute" onclick="callMute()" aria-pressed="false">Mute me</button>
-        <button class="cd-round" id="cdVideo" onclick="callVideo()" aria-pressed="false">Camera on</button>
-        <button class="cd-round" id="cdSelf" onclick="callSelfHear()" aria-pressed="false" title="Hear your own voice (use headphones)">Hear me</button>
-        ${staff && student ? '<button class="cd-round" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button>' : ''}
-        ${staff && student ? '<button class="cd-round" id="cdRecite" onclick="callRecite()" aria-pressed="false">Recite</button>' : ''}
-        ${staff && student ? '<button class="cd-round" onclick="callShareDoc()">Share</button>' : ''}
-        <button class="cd-round" onclick="openLibrary()">Documents</button>
-        ${staff ? '<button class="cd-round" onclick="callNotes()">Notes</button>' : ''}
-        ${staff && student ? '<button class="cd-round" onclick="callRecord()">Record</button>' : ''}
+      <div class="cd-controls">
+        <div class="cd-ctl"><button class="cd-circle" id="cdMute" onclick="callMute()" aria-pressed="false">Mute me</button><span class="cd-cap">Mic</span></div>
+        <div class="cd-ctl"><button class="cd-circle" id="cdVideo" onclick="callVideo()" aria-pressed="false">Camera on</button><span class="cd-cap">Camera</span></div>
+        <div class="cd-ctl"><button class="cd-circle" id="cdSelf" onclick="callSelfHear()" aria-pressed="false">Hear me</button><span class="cd-cap">Self</span></div>
+        <div class="cd-ctl"><button class="cd-circle" onclick="openLibrary()">Docs</button><span class="cd-cap">Documents</span></div>
+        <div class="cd-ctl"><button class="cd-circle cd-endc" onclick="callHangup()" aria-label="End call">End</button><span class="cd-cap">End call</span></div>
       </div>
-      <button class="cd-end" onclick="callHangup()">End call</button>
+      ${staff ? `<div class="cd-extra">${student ? '<button class="cd-pill" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button><button class="cd-pill" id="cdRecite" onclick="callRecite()" aria-pressed="false">Recite</button><button class="cd-pill" onclick="callShareDoc()">Share</button>' : ''}<button class="cd-pill" onclick="callNotes()">Notes</button>${student ? '<button class="cd-pill" onclick="callRecord()">Record</button>' : ''}</div>` : ''}
+    </div>
+    <div class="cd-minbar">
+      <button class="cd-mini" onclick="callToggleMin()" aria-label="Show call">${ini}</button>
+      <div class="cd-minmeta"><span class="cd-minname">${nm}</span><span class="cd-mintime" id="cdMinTime">00:00</span></div>
+      <button class="cd-minend" onclick="callHangup()" aria-label="End call">End</button>
     </div>`;
   document.body.appendChild(d);
   document.body.classList.add('in-call');
   placeDock(d);
   makeDockDraggable(d);
   updateDockState();
-  CALL.mirrorT = setInterval(() => { const a = $('#cdTime'), b = $('#cdMinTime'); if (a && b) b.textContent = a.textContent; }, 1000);
+  CALL.mirrorT = setInterval(() => { const x = $('#cdTime'), y = $('#cdMinTime'); if (x && y) y.textContent = x.textContent; }, 1000);
 }
-function placeDock(d) {
-  const w = Math.min(d.offsetWidth || 300, innerWidth - 16), h = d.offsetHeight || 200;
-  let p = null; try { p = JSON.parse(localStorage.getItem('nh_dock') || 'null'); } catch (e) { }
-  const small = innerWidth <= 600;   // on phones the call always opens in the middle
-  const ok = !small && p && p.x >= 0 && p.y >= 0 && p.x + w <= innerWidth && p.y + h <= innerHeight + 4;
-  const x = ok ? p.x : Math.round((innerWidth - w) / 2), y = ok ? p.y : Math.round((innerHeight - h) / 2);
-  d.style.left = Math.min(Math.max(8, x), Math.max(8, innerWidth - w - 8)) + 'px';
-  d.style.top = Math.min(Math.max(8, y), Math.max(8, innerHeight - h - 8)) + 'px';
-}
+function placeDock(d) { d.style.left = ''; d.style.top = ''; }   // the open call is centred by CSS
 function makeDockDraggable(d) {
   let ox = 0, oy = 0, drag = false;
-  const canDrag = e => !e.target.closest('button') && (d.classList.contains('min') || e.target.closest('#cdHead'));
+  const canDrag = e => d.classList.contains('min') && !e.target.closest('button');   // only the minimised card moves
   d.addEventListener('pointerdown', e => {
     if (!canDrag(e)) return;
     drag = true; ox = e.clientX - d.offsetLeft; oy = e.clientY - d.offsetTop; d.setPointerCapture(e.pointerId);
@@ -243,8 +248,11 @@ function makeDockDraggable(d) {
   window.addEventListener('resize', () => { const el = $('#callDock'); if (el) placeDock(el); });
 }
 function callToggleMin() {
-  const d = $('#callDock'); if (!d) return; const min = d.classList.toggle('min');
-  const b = $('#cdMinBtn'); if (b) { b.textContent = min ? '+' : '–'; b.setAttribute('aria-label', min ? 'Show call panel' : 'Minimise call panel'); }
+  const d = $('#callDock'); if (!d) return;
+  const min = d.classList.toggle('min');
+  d.style.left = ''; d.style.top = '';
+  const b = $('#cdMinBtn'); if (b) { b.textContent = '–'; b.setAttribute('aria-label', 'Minimise call'); }
+  d.setAttribute('aria-label', min ? 'Call minimised' : 'Live call');
 }
 function setState(t) { const e = $('#cdState'); if (e) e.textContent = t; }
 function applyMic() {

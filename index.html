@@ -460,13 +460,17 @@ function filterSch(){
   $('#sg').innerHTML=l.length?l.map((s,i)=>`<div class="scard st"><div class="row"><div class="avatar">${esc(initials(s.display_name))}</div><div><h3 style="font-size:16px">${esc(s.display_name)}</h3><div class="meta">${esc(s.ijazah||'Approved scholar')}</div></div></div>
     ${s.bio?`<p class="hint" style="margin:2px 0">${esc(s.bio)}</p>`:''}<div>${(s.specialties||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
     <div class="row between" style="margin-top:auto"><span class="meta"><span class="dot ${s.online?'on':''}"></span>${s.online?'Online now':'Offline'} · ${s.certified} certified</span>${role()==='user'?`<button class="btn sm" onclick="reqModal('${s.id}')">Request session</button>`:role()==='guest'?`<button class="btn sm ghost" onclick="goAuth('signup')">Sign up to request</button>`:''}</div></div>`).join(''):
-    `<div class="panel empty" style="grid-column:1/-1">${scholarsData.length?'No scholars match your search.':'No approved scholars yet.'}${role()==='guest'&&!scholarsData.length?'<br><button class="btn sm" style="margin-top:10px" onclick="goAuth(\'signup\')">Join as a scholar</button>':''}</div>`;
+    `<div class="panel empty" style="grid-column:1/-1">${scholarsData.length?'No scholars match your search.':(role()==='guest'?'Sign in to see scholars available to you.':'No approved scholar is available to you yet. Scholars are shown only to students of the same gender, and only once an administrator has approved them and their gender is recorded.')}${role()==='guest'&&!scholarsData.length?'<br><button class="btn sm" style="margin-top:10px" onclick="goAuth(\'signup\')">Join as a scholar</button>':''}</div>`;
   animate();
 }
 async function reqModal(id){
   const s=scholarsData.find(x=>x.id===id);if(!s)return;
   openModal(`<h3>Request a session with ${esc(s.display_name)}</h3><div class="field"><label>Surah</label><select id="rs"><option value="">Loading…</option></select></div>
    <div class="grid g2"><div class="field"><label>From ayah</label><input id="rf" type="number" min="1" placeholder="optional"></div><div class="field"><label>To ayah</label><input id="rt" type="number" min="1" placeholder="optional"></div></div>
+   <div class="field"><label for="rtop">What do you want to be certified on?</label><select id="rtop"><option>Hifz recitation</option><option>Tajweed</option><option>Revision</option><option>Tarteel</option></select></div>
+   <div class="field"><label>Days that suit you</label><div class="chips" id="rdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<button type="button" data-d="${d}" onclick="this.classList.toggle('on')" aria-pressed="false">${d}</button>`).join('')}</div></div>
+   <div class="grid g2"><div class="field"><label for="rtime">Time of day</label><select id="rtime"><option>Morning</option><option>Afternoon</option><option>After Asr</option><option>Evening</option><option>Any time</option></select></div>
+   <div class="field"><label for="rstart">Earliest date</label><input id="rstart" type="date"></div></div>
    <div class="field"><label>Note (optional)</label><input id="rn" placeholder="Preferred time, riwayah…"></div><div class="ferr" id="rE"></div>
    <div class="row" style="justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" id="rB" onclick="sendReq('${id}')">Send request</button></div>`);
   try{const l=await getSurahs();$('#rs').innerHTML=l.map(x=>`<option value="${x.number}" data-n="${esc(x.englishName)}">${x.number}. ${esc(x.englishName)}</option>`).join('');if(prefill&&prefill.surah){$('#rs').value=prefill.surah;prefill=null}}
@@ -476,18 +480,25 @@ async function sendReq(id){
   const sel=$('#rs');let portion=sel.tagName==='SELECT'?`Surah ${sel.selectedOptions[0].dataset.n} (${sel.value})`:sel.value.trim();
   const f=$('#rf').value,t=$('#rt').value;portion+=f&&t?`, Ayah ${f}–${t}`:f?`, from Ayah ${f}`:', full surah';
   const b=$('#rB');busy(b,true);
-  try{await api('submit_request',{p_token:tk(),p_scholar_id:id,p_portion:portion,p_note:$('#rn').value});closeModal();burst();toast('Request sent');go('requests')}
+  const days=[...document.querySelectorAll('#rdays button.on')].map(b=>b.dataset.d).join(',');
+  if(!days){ferr('rE','Choose at least one day that suits you');busy(b,false,'Send request');return}
+  const sd=$('#rstart').value;
+  try{await api('submit_request_plan',{p_token:tk(),p_scholar:id,p_portion:portion,p_note:$('#rn').value,p_topic:$('#rtop').value,p_days:days,p_time:$('#rtime').value,p_starts:sd?new Date(sd).toISOString():null});closeModal();burst();toast('Request sent');go('requests')}
   catch(e){ferr('rE',e.message);busy(b,false,'Send request')}
 }
 
 /* ---------- student: dashboard & requests ---------- */
 function tracker(st){const S=[['pending','Sent'],['review','In review'],['corrections','Corrections'],['certified','Certified']],i=S.findIndex(s=>s[0]===st);return`<div class="track">${S.map((s,k)=>`<div class="tk ${k<i?'done':''} ${k===i?'now':''}"><i></i>${s[1]}</div>`).join('')}</div>`}
-function certHTML(r){const link=location.origin+location.pathname+'?verify='+r.cert_code;return`<div class="cert" id="cert-${r.id}"><div class="seal">NH</div><div class="cm">CERTIFICATE OF SAMI'</div><p>This certifies that</p><h2>${esc(r.requester_name)}</h2><p>recited <b>${esc(r.portion)}</b> before</p><h3>${esc(r.scholar)}</h3><p>and was certified after review · ${fmt(r.updated_at)}</p><div class="code">Verification code: ${esc(r.cert_code)}</div><div class="certbtns noprint"><button class="btn sm ghost" onclick="printCert('${r.id}')">Print / save PDF</button><button class="btn sm ghost" onclick="copyText('${esc(link)}')">Copy verify link</button></div></div>`}
+function certHTML(r){const link=location.origin+location.pathname+'?verify='+r.cert_code;return`<div class="cert" id="cert-${r.id}"><div class="seal">NH</div><div class="cm">CERTIFICATE OF SAMI'</div><p>This certifies that</p><h2>${esc(r.requester_name)}</h2><p>recited <b>${esc(r.portion)}</b> before</p><h3>${esc(r.scholar)}</h3><p>and was certified after review · ${fmt(r.updated_at)}</p><p>Review due by <b>${renewDate(r.updated_at).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}</b> (every ${RENEW_MONTHS} months)</p><div class="code">Verification code: ${esc(r.cert_code)}</div><div class="certbtns noprint"><button class="btn sm ghost" onclick="printCert('${r.id}')">Print / save PDF</button><button class="btn sm ghost" onclick="copyText('${esc(link)}')">Copy verify link</button></div></div>`}
 function printCert(id){$('#printarea').innerHTML=$('#cert-'+id).outerHTML;window.print()}
-const reqCard=r=>`<div class="card"><div class="row between"><div><b>${esc(r.portion)}</b><div class="meta">with ${esc(r.scholar||'—')} · sent ${fmt(r.created_at)}</div></div>${badge(r.status)}</div>${tracker(r.status)}${r.note?`<div class="meta" style="margin-top:8px">Your note: ${esc(r.note)}</div>`:''}${r.feedback?`<div class="fb"><b>Scholar feedback:</b> ${esc(r.feedback)}</div>`:''}${r.status==='certified'?certHTML(r):''}</div>`;
+const RENEW_MONTHS = 2;
+const renewDate = d => { const x = new Date(d); x.setMonth(x.getMonth() + RENEW_MONTHS); return x; };
+const renewStatus = d => renewDate(d) < new Date() ? 'Due for review' : 'Current';
+const NEXT={pending:r=>`Waiting for ${esc(r.scholar||'the scholar')} to start reviewing`,review:r=>`${esc(r.scholar||'The scholar')} is reviewing your recitation`,corrections:()=>'Corrections needed: read the feedback below and recite again',certified:r=>`Certified on ${fmt(r.updated_at)}`};
+const reqCard=r=>`<div class="card"><div class="row between"><div><b>${esc(r.portion)}</b><div class="meta">with ${esc(r.scholar||'—')} · sent ${fmt(r.created_at)}</div></div>${badge(r.status)}</div><p class="hint" style="margin:6px 0 0">${(NEXT[r.status]||(()=>''))(r)}</p>${r.decision==='approved'?`<div class="okline">Approved · session ${r.starts_at?fmtWhen(r.starts_at):'time to be confirmed'}</div>`:r.decision==='declined'?'<div class="meta" style="margin-top:4px">Not accepted this time. See the scholar’s message below.</div>':''}${r.topic?`<div class="meta" style="margin-top:6px">${esc(r.topic)} · ${esc(r.slot_days||'Any day')} · ${esc(r.slot_time||'Any time')}${r.starts_at?' · from '+fmt(r.starts_at):''}</div>`:''}${tracker(r.status)}${r.note?`<div class="meta" style="margin-top:8px">Your note: ${esc(r.note)}</div>`:''}${r.feedback?`<div class="fb"><b>Scholar feedback:</b> ${esc(r.feedback)}</div>`:''}${r.status==='certified'?certHTML(r):''}</div>`;
 async function viewRequests(){
   $('#main').innerHTML=`<div class="panel st"><h2>My requests</h2><p class="hint">Track each recitation from submission to certificate.</p></div><div id="rl">${sk(2)}</div>`;
-  try{const d=await api('list_my_requests',{p_token:tk()});$('#rl').innerHTML=d.length?d.map(reqCard).join(''):`<div class="panel empty">No requests yet.<br><button class="btn sm" style="margin-top:10px" onclick="go('scholars')">Find a scholar</button></div>`;animate()}
+  try{const d=await api('my_requests_plan',{p_token:tk()});$('#rl').innerHTML=d.length?d.map(reqCard).join(''):`<div class="panel empty">No requests yet.<br><button class="btn sm" style="margin-top:10px" onclick="go('scholars')">Find a scholar</button></div>`;animate()}
   catch(e){$('#rl').innerHTML=`<div class="panel empty">${esc(e.message)}</div>`}
 }
 function juzGrid(pages){
@@ -501,7 +512,7 @@ async function viewQueue(){
   if(session.role==='scholar'&&session.scholar_status!=='approved'){
     $('#main').innerHTML=`<div class="panel st empty"><h2 style="margin-bottom:6px">${session.scholar_status==='rejected'?'Application not approved':'Application under review'}</h2>${session.scholar_status==='rejected'?'An admin did not approve this scholar application. Contact the site admin for details.':'An admin is reviewing your scholar application. You will be listed in the directory and can start receiving requests as soon as you are approved.'}<br><button class="btn sm ghost" style="margin-top:12px" onclick="refreshMe()">Check status</button></div>`;return}
   $('#main').innerHTML=`<div id="qs">${sk(1)}</div><div id="ql">${sk(2)}</div>`;
-  try{qData=await api('scholar_list_requests',{p_token:tk()});renderQueue()}catch(e){$('#ql').innerHTML=`<div class="panel empty">${esc(e.message)}</div>`}
+  try{qData=await api('scholar_requests_plan',{p_token:tk()});renderQueue()}catch(e){$('#ql').innerHTML=`<div class="panel empty">${esc(e.message)}</div>`}
 }
 async function refreshMe(){try{const u=await api('app_whoami',{p_token:tk()});session={...session,...u,token:tk()};localStorage.setItem('nh_session',JSON.stringify(session));buildHeader();go('queue');if(session.scholar_status==='approved')burst()}catch(e){toast(e.message,true)}}
 function renderQueue(){
@@ -509,14 +520,25 @@ function renderQueue(){
   $('#qs').innerHTML=`<div class="grid g4 st">${[['pending','Awaiting you'],['review','In review'],['corrections','Awaiting corrections'],['certified','Certified']].map(([k,l])=>`<div class="stat"><b data-count="${c[k]}">0</b><span>${l}</span></div>`).join('')}</div><div style="height:16px"></div>`;
   const F=[['all','All'],['pending','Pending'],['review','In review'],['corrections','Corrections'],['certified','Certified']];
   const l=qData.filter(r=>qF==='all'||r.status===qF);
-  $('#ql').innerHTML=`<div class="chips">${F.map(f=>`<button class="${qF===f[0]?'on':''}" onclick="qF='${f[0]}';renderQueue()">${f[1]}</button>`).join('')}</div>`+(l.length?l.map(r=>`<div class="card"><div class="row between"><div><b>${esc(r.portion)}</b><div class="meta">${esc(r.requester_name)} · ${fmt(r.created_at)}${r.note?' · '+esc(r.note):''}</div></div>${badge(r.status)}</div>
-    ${r.status==='certified'?`<div class="meta" style="margin-top:8px">Certificate code: <b>${esc(r.cert_code)}</b></div>${r.feedback?`<div class="fb">${esc(r.feedback)}</div>`:''}`:`<textarea id="fb-${r.id}" style="margin-top:12px" placeholder="Feedback or corrections for the reader…">${esc(r.feedback||'')}</textarea><div class="row" style="margin-top:10px">${r.status!=='review'?`<button class="btn sm ghost" onclick="qAct('${r.id}','review')">Start review</button>`:''}<button class="btn sm ghost" onclick="qAct('${r.id}','corrections')">Needs corrections</button><button class="btn sm ghost" onclick="PRECODE='${r.code||''}';go('tdash')">Record session</button><button class="btn sm ghost" onclick="callByCode('${r.code||''}')">Call student</button><button class="btn sm" onclick="qAct('${r.id}','certified')">Certify</button></div>`}</div>`).join(''):'<div class="panel empty">Nothing here yet.</div>');
+  $('#ql').innerHTML=`<div class="chips">${F.map(f=>`<button class="${qF===f[0]?'on':''}" onclick="qF='${f[0]}';renderQueue()">${f[1]}</button>`).join('')}</div>`+(l.length?l.map(r=>`<div class="card"><div class="row between"><div><b>${esc(r.portion)}</b><div class="meta">${esc(r.requester_name)} · requested ${fmt(r.created_at)}</div>${r.topic?`<div class="meta" style="margin-top:4px"><b>${esc(r.topic)}</b> · ${esc(r.slot_days||'Any day')} · ${esc(r.slot_time||'Any time')}${r.starts_at?' · from '+fmt(r.starts_at):''}</div>`:''}${r.note?`<div class="meta" style="margin-top:4px">Note: ${esc(r.note)}</div>`:''}</div>${badge(r.status)}</div>
+    ${r.decision==='approved'?`<div class="okline" style="margin-top:8px">Approved · session ${r.starts_at?fmtWhen(r.starts_at):'time not set'}</div>`:''}${r.decision==='declined'?'<div class="meta" style="margin-top:8px">Declined</div>':''}${!r.decision&&r.status!=='certified'?`<div class="row" style="margin-top:10px;align-items:flex-end"><div class="field" style="flex:1 1 200px;margin:0"><label for="dt-${r.id}">Session date and time</label><input id="dt-${r.id}" type="datetime-local"></div><button class="btn sm" onclick="decideReq('${r.id}','approved')">Approve</button><button class="btn sm ghost" onclick="decideReq('${r.id}','declined')">Decline</button></div><p class="hint" style="margin:6px 0 0">To decline, write the reason in the feedback box below.</p>`:''}${r.status==='certified'?`<div class="meta" style="margin-top:8px">Certificate code: <b>${esc(r.cert_code)}</b></div>${r.feedback?`<div class="fb">${esc(r.feedback)}</div>`:''}`:`<textarea id="fb-${r.id}" style="margin-top:12px" placeholder="Feedback or corrections for the reader…">${esc(r.feedback||'')}</textarea><div class="row" style="margin-top:10px">${r.status!=='review'?`<button class="btn sm ghost" onclick="qAct('${r.id}','review')">Start review</button>`:''}<button class="btn sm ghost" onclick="qAct('${r.id}','corrections')">Needs corrections</button><button class="btn sm ghost" onclick="PRECODE='${r.code||''}';go('tdash')">Record session</button><button class="btn sm" onclick="callByCode('${r.code||''}')">Call student</button><button class="btn sm ghost" onclick="callByCode('${r.code||''}')">Call student</button><button class="btn sm" onclick="qAct('${r.id}','certified')">Certify</button></div>`}</div>`).join(''):'<div class="panel empty">Nothing here yet.</div>');
   animate();
 }
+async function decideReq(id,dec){
+  const dt=($('#dt-'+id)||{}).value||'', msg=(($('#fb-'+id)||{}).value||'').trim();
+  if(dec==='approved'&&!dt){toast('Choose the session date and time',true);return}
+  if(dec==='declined'&&msg.length<3){toast('Write a short message for the student',true);return}
+  try{
+    await api('scholar_decide_request',{p_token:tk(),p_request:id,p_decision:dec,p_starts:dec==='approved'?new Date(dt).toISOString():null,p_message:msg});
+    toast(dec==='approved'?'Approved. The time is set.':'Declined. The student will see your message.');
+    qData=await api('scholar_requests_plan',{p_token:tk()}); renderQueue();
+  }catch(e){toast(e.message,true)}
+}
+const fmtWhen=d=>new Date(d).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 async function qAct(id,st){
   const fb=$('#fb-'+id);
   if(st==='corrections'&&!(fb&&fb.value.trim())){toast('Add feedback so the reader knows what to fix',true);return}
-  try{await api('scholar_update_request',{p_token:tk(),p_request_id:id,p_status:st,p_feedback:fb?fb.value:null});if(st==='certified'){burst();toast('Certificate issued')}else toast('Updated');qData=await api('scholar_list_requests',{p_token:tk()});renderQueue()}
+  try{await api('scholar_update_request',{p_token:tk(),p_request_id:id,p_status:st,p_feedback:fb?fb.value:null});if(st==='certified'){burst();toast('Certificate issued')}else toast('Updated');qData=await api('scholar_requests_plan',{p_token:tk()});renderQueue()}
   catch(e){toast(e.message,true)}
 }
 
@@ -606,7 +628,7 @@ function viewVerify(){
 async function runVerify(){
   const c=$('#vc').value.trim();if(!c)return;$('#vr').innerHTML=sk(1);
   try{const r=await api('verify_certificate',{p_code:c});
-    $('#vr').innerHTML=r.valid?`<div class="panel" style="border-color:var(--c-certified);animation:pop .4s var(--ease)"><div class="row"><span style="font-size:30px"></span><div><h2 style="color:var(--c-certified)">Valid certificate</h2><p class="hint" style="margin:0">Issued ${fmt(r.issued)}</p></div></div><div class="grid g3" style="margin-top:14px"><div class="stat"><span>Awarded to</span><b style="font-size:17px">${esc(r.holder)}</b></div><div class="stat"><span>Portion</span><b style="font-size:17px">${esc(r.portion)}</b></div><div class="stat"><span>Certified by</span><b style="font-size:17px">${esc(r.scholar)}</b></div></div></div>`:`<div class="panel" style="border-color:var(--coral);animation:shake .4s"><div class="row"><span style="font-size:30px"></span><div><h2 style="color:var(--coral)">Not found</h2><p class="hint" style="margin:0">No certificate matches that code. Check for typos.</p></div></div></div>`}
+    $('#vr').innerHTML=r.valid?`<div class="panel" style="border-color:var(--c-certified);animation:pop .4s var(--ease)"><div class="row"><span style="font-size:30px"></span><div><h2 style="color:var(--c-certified)">Valid certificate</h2><p class="hint" style="margin:0">Issued ${fmt(r.issued)} · Review due by ${renewDate(r.issued).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})} (${renewStatus(r.issued)})</p></div></div><div class="grid g3" style="margin-top:14px"><div class="stat"><span>Awarded to</span><b style="font-size:17px">${esc(r.holder)}</b></div><div class="stat"><span>Portion</span><b style="font-size:17px">${esc(r.portion)}</b></div><div class="stat"><span>Certified by</span><b style="font-size:17px">${esc(r.scholar)}</b></div></div></div>`:`<div class="panel" style="border-color:var(--coral);animation:shake .4s"><div class="row"><span style="font-size:30px"></span><div><h2 style="color:var(--coral)">Not found</h2><p class="hint" style="margin:0">No certificate matches that code. Check for typos.</p></div></div></div>`}
   catch(e){$('#vr').innerHTML=`<div class="panel empty">${esc(e.message)}</div>`}
 }
 
