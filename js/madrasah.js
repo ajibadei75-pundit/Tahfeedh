@@ -98,15 +98,14 @@ function codeRow(label, code, id, which) {
   return `<div class="coderow"><span class="meta" style="min-width:68px">${label}</span><span class="codepill">${esc(code)}</span><button class="btn sm ghost" onclick="copyVal('${code}','${label} code')">Copy</button><button class="btn sm ghost" onclick="regenPrompt('${id}','${which}')">New code</button></div>`;
 }
 async function viewMadrasahs() {
-  $('#main').innerHTML = `<div class="panel st"><div class="row between"><div><h2>Madrasahs</h2><p class="hint">Give a madrasah access to organise its Tahfidh classes. Each gets three join codes — share the matching one with its admin, teachers and students.</p></div><button class="btn" onclick="madModal()">New madrasah</button></div></div><div id="ml">${sk(2)}</div>`;
+  $('#main').innerHTML = `<div class="panel st"><div class="row between"><div><h2>Madrasahs</h2><p class="hint">Create and manage madrasahs. Each has three join codes. A madrasah’s students, sessions and progress are visible only to its own admin.</p></div><button class="btn" onclick="madModal()">New madrasah</button></div></div><div id="ml">${sk(2)}</div>`;
   ui();
   try { MADS = await api('sa_list_madrasahs', { p_token: tk() }); renderMads(); } catch (e) { $('#ml').innerHTML = `<div class="panel empty">${esc(e.message)}</div>`; }
 }
 function renderMads() {
   $('#ml').innerHTML = MADS.length ? MADS.map(m => `<div class="card"><div class="row between"><div><h3 style="font-size:17px">${esc(m.name)}</h3><div class="meta">${esc([m.city, m.country].filter(Boolean).join(', ') || 'No location set')} · created ${dFmt(m.created_at)}</div></div><span class="badge ${m.active ? 'b-approved' : 'b-rejected'}">${m.active ? 'Active' : 'Deactivated'}</span></div>
-    <div class="grid g4" style="margin:14px 0"><div class="stat"><b>${m.students}</b><span>Students</span></div><div class="stat"><b>${m.teachers}</b><span>Teachers</span></div><div class="stat"><b>${num(m.pages)}</b><span>Pages logged</span></div><div class="stat"><b>${m.sessions}</b><span>Sessions</span></div></div>
-    <div style="margin-bottom:12px">${codeRow('Admin', m.admin_code, m.id, 'admin')}${codeRow('Teacher', m.teacher_code, m.id, 'teacher')}${codeRow('Student', m.student_code, m.id, 'student')}</div>
-    <div class="row"><button class="btn sm" onclick="SCOPE='${m.id}';go('analytics')">Analytics</button><button class="btn sm ghost" onclick="SCOPE='${m.id}';go('members')">Members</button><button class="btn sm ghost" onclick="madModal('${m.id}')">Edit</button><button class="btn sm ${m.active ? 'danger' : ''}" onclick="toggleMad('${m.id}',${!m.active})">${m.active ? 'Deactivate' : 'Reactivate'}</button></div></div>`).join('')
+    <div style="margin:12px 0">${codeRow('Admin', m.admin_code, m.id, 'admin')}${codeRow('Teacher', m.teacher_code, m.id, 'teacher')}${codeRow('Student', m.student_code, m.id, 'student')}</div>
+    <div class="row"><button class="btn sm ghost" onclick="madModal('${m.id}')">Edit</button><button class="btn sm ghost" onclick="resetMadPwPrompt('${m.id}')">Reset admin password</button><button class="btn sm ${m.active ? 'danger' : ''}" onclick="toggleMad('${m.id}',${!m.active})">${m.active ? 'Deactivate' : 'Reactivate'}</button></div></div>`).join('')
     : `<div class="panel empty">No madrasahs yet.<br><button class="btn sm" style="margin-top:10px" onclick="madModal()">Create the first madrasah</button></div>`;
   ui();
 }
@@ -682,9 +681,19 @@ async function deleteDocument(id) {
   try { const path = await api('resource_delete', { p_token: tk(), p_id: id }); if (path) toast('Document removed'); LIB = LIB.filter(d => d.id !== id); renderLibrary(); } catch (e) { toast(e.message, true); }
 }
 /* during a call: pick a document without leaving the call screen */
-async function openLibrary() {
+let LIB_PICK = null;
+async function openLibrary(onPick) {
   try { LIB = await api('resource_list', { p_token: tk() }); } catch (e) { toast(e.message, true); return; }
-  openModal(`<h3>Documents</h3><p class="hint">The call keeps running while you read.</p><div style="max-height:55vh;overflow-y:auto;margin-top:10px">${LIB.length ? LIB.map(d => `<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><span><b>${esc(d.title)}</b><span class="meta"> · ${esc(d.kind.toUpperCase())}</span></span><button class="btn sm" onclick="openDocument('${d.id}','${esc(d.title).replace(/'/g, '')}','${d.kind}')">Open</button></div>`).join('') : '<p class="hint">No documents have been shared yet.</p>'}</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
+  LIB_PICK = onPick || null;
+  const staff = isStaffRole();
+  let list = LIB;
+  if (!staff && CALL && CALL.recite) list = CALL.shared ? LIB.filter(d => d.id === CALL.shared.id) : [];
+  const body = list.length ? list.map(d => onPick
+      ? `<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><span><b>${esc(d.title)}</b><span class="meta"> · ${esc(d.kind.toUpperCase())}</span></span><button class="btn sm" onclick="closeModal();LIB_PICK(${JSON.stringify({ id: d.id, title: d.title, kind: d.kind }).replace(/"/g, '&quot;')})">Share</button></div>`
+      : `<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><span><b>${esc(d.title)}</b><span class="meta"> · ${esc(d.kind.toUpperCase())}</span></span><button class="btn sm" onclick="openDocument('${d.id}','${esc(d.title).replace(/'/g, '')}','${d.kind}')">Open</button></div>`).join('')
+    : `<p class="hint">${!staff && CALL && CALL.recite ? 'Your teacher has not shared a document yet.' : 'No documents have been shared yet.'}</p>`;
+  const title = onPick ? 'Share a document with the student' : 'Documents';
+  openModal(`<h3>${title}</h3><p class="hint">${onPick ? 'The student sees only the document you share, during this call.' : 'The call keeps running while you read.'}</p><div style="max-height:55vh;overflow-y:auto;margin-top:10px">${body}</div><div class="row" style="justify-content:flex-end;margin-top:12px">${staff && CALL && CALL.sharedOut && onPick ? '<button class="btn danger" onclick="closeModal();callStopShare()">Stop sharing</button>' : ''}<button class="btn ghost" onclick="closeModal()">Close</button></div>`);
 }
 
 /* Movable, minimisable window (used for documents). Keeps the rest of the app usable. */
@@ -772,4 +781,49 @@ function docZoom(step) {
   img.style.width = DOC_Z === 1 ? '100%' : (DOC_Z * 100) + '%';
   img.style.maxWidth = DOC_Z === 1 ? '100%' : 'none';
   const l = $('#zoomLbl'); if (l) l.textContent = Math.round(DOC_Z * 100) + '%';
+}
+
+/* ====================================================================
+   SEGMENT 3: Super Admin resets a madrasah admin's password.
+   The temporary password is shown once. The admin must change it at next sign-in.
+   ==================================================================== */
+function tempPassword() {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return Array.from(crypto.getRandomValues(new Uint32Array(12))).map(x => chars[x % chars.length]).join('');
+}
+async function resetMadPwPrompt(madrasahId) {
+  let admins = [];
+  try { admins = await api('sa_madrasah_admins', { p_token: tk(), p_madrasah: madrasahId }); } catch (e) { toast(e.message, true); return; }
+  if (!admins.length) { openModal(`<h3>No admin yet</h3><p class="hint">This madrasah has no admin account yet. Share its admin code so one can sign up.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Close</button></div>`); return; }
+  openModal(`<h3>Reset admin password</h3><p class="hint">Only the madrasah admin’s password is changed. You will not see anything else about this madrasah. The admin is signed out everywhere and must choose a new password at next sign-in.</p>
+    <div class="field"><label for="rpU">Admin account</label><select id="rpU">${admins.map(a => `<option value="${a.id}">${esc(a.display_name)} (@${esc(a.username)})</option>`).join('')}</select></div>
+    <div class="ferr" id="rpE" role="alert"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn danger" onclick="doResetMadPw('${madrasahId}')">Reset password</button></div>`);
+}
+async function doResetMadPw(madrasahId) {
+  const id = $('#rpU').value, temp = tempPassword();
+  try {
+    await api('sa_reset_madrasah_password', { p_token: tk(), p_user_id: id, p_temp_password: temp });
+    openModal(`<h3>New temporary password</h3><p class="hint">Give this to the madrasah admin in person or by a private message. It is shown only once.</p>
+      <div class="codecard" style="margin-top:12px"><div class="codepill" style="font-size:16px;letter-spacing:.04em;word-break:break-all">${esc(temp)}</div><button class="btn sm" onclick="copyVal('${temp}','Password')">Copy</button></div>
+      <p class="hint" style="margin-top:12px">The admin will be asked to choose a new password when they sign in.</p>
+      <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" onclick="closeModal()">Done</button></div>`);
+  } catch (e) { ferr('rpE', e.message === 'Something went wrong — please try again' ? 'The password could not be reset. Try again.' : e.message); }
+}
+/* A signed-in person with a temporary password must set their own before using the app. */
+async function enforcePasswordChange() {
+  if (!session) return false;
+  try {
+    const need = await api('my_password_status', { p_token: tk() });
+    session.must_change = !!need; localStorage.setItem('nh_session', JSON.stringify(session));
+    if (need && view !== 'profile') { toast('Please choose a new password to continue', true); go('profile'); }
+    return !!need;
+  } catch (e) { return false; }
+}
+/* Low-data calls: a switch on the Profile page, read by the call and camera code */
+function lowDataOn() { try { return localStorage.getItem('nh_lowdata') === '1'; } catch (e) { return false; } }
+function toggleLowData() {
+  const on = !lowDataOn(); try { localStorage.setItem('nh_lowdata', on ? '1' : '0'); } catch (e) { }
+  const b = $('#lowDataBtn'); if (b) { b.textContent = on ? 'Low-data calls: on' : 'Low-data calls: off'; b.setAttribute('aria-pressed', on); }
+  toast(on ? 'Low-data calls on' : 'Low-data calls off');
 }

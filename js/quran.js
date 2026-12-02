@@ -11,7 +11,7 @@ const BISM = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّ�
 const MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED]/g;
 const qBare = x => x.replace(/\u0671/g, 'ا').replace(MARKS, '').replace(/\u0640/g, '');
 const TJ = { h: ['Hamzat al-wasl', '#8a8a8a'], s: ['Silent letter', '#8a8a8a'], l: ['Lam shamsiyyah', '#8a8a8a'], n: ['Normal madd (2)', '#3d6bff'], p: ['Permissible madd (2/4/6)', '#4050ff'], m: ['Necessary madd (6)', '#1a2bd1'], q: ['Qalqalah', '#dd0008'], o: ['Obligatory madd (4–5)', '#2144c1'], c: ['Ikhfa shafawi', '#d500b7'], f: ['Ikhfa', '#9400a8'], w: ['Idgham shafawi', '#58b800'], i: ['Iqlab', '#1fa9e0'], a: ['Idgham with ghunnah', '#169777'], u: ['Idgham without ghunnah', '#169200'], d: ['Idgham mutajanisayn', '#a1a1a1'], b: ['Idgham mutaqaribayn', '#a1a1a1'], g: ['Ghunnah', '#ff7e1e'] };
-const QDEF = { reciter: 'ar.alafasy', trans: 'en.sahih', size: 32, mode: 'mushaf', speed: 1, repeat: 1, theme: 'paper', lh: 2.4, marks: true, tajweed: false, gap: 0, lead: 0.05, autonext: true };
+const QDEF = { dataSaver: false, reciter: 'ar.alafasy', trans: 'en.sahih', size: 32, mode: 'mushaf', speed: 1, repeat: 1, theme: 'paper', lh: 2.4, marks: true, tajweed: false, gap: 0, lead: 0.05, autonext: true };
 let QP = (() => { try { return Object.assign({}, QDEF, JSON.parse(localStorage.getItem('nh_qprefs') || '{}')); } catch (e) { return { ...QDEF }; } })();
 const qSave = () => localStorage.setItem('nh_qprefs', JSON.stringify(QP));
 let Q = { kind: 'surah', n: 1, ayahs: [], meta: null, sel: 0, focus: null }, QS = null, QED = null, QI = -1, QLeft = 1;
@@ -56,7 +56,8 @@ function tjCutWords(segs, words) {      // drop the first N words (used to remov
 
 /* ---- loading (shared with the memorization tools) ---- */
 async function qFetch(kind, n, o = {}) {
-  const tr = o.trans === undefined ? QP.trans : o.trans, tj = !!o.tajweed;
+  const ds = !!QP.dataSaver;
+  const tr = o.trans === undefined ? (ds ? 'none' : QP.trans) : o.trans, tj = !!o.tajweed && !ds;
   const eds = ['quran-uthmani']; if (tj) eds.push('quran-tajweed'); if (tr !== 'none') eds.push(tr); eds.push(QP.reciter);
   let d;
   if (kind === 'surah') {      // Surah accepts several editions in one request; Juz and Page take one edition per request
@@ -96,7 +97,7 @@ async function viewQuran() {
   if (last && !(prefill && prefill.surah)) Q.resume = last.g;
   const opt = (arr, cur) => arr.map(r => `<option value="${esc(r[0])}" ${r[0] === cur ? 'selected' : ''}>${esc(r[1])}</option>`).join('');
   $('#main').innerHTML = `<div class="panel st qctl">
-    <div class="row between"><h2 style="margin:0">Qur’an</h2><div class="row" style="gap:6px"><button class="btn sm ghost" onclick="qTajweed()">Tajweed notes</button><button class="btn sm ghost" onclick="qSaveOffline()">Save offline</button><button class="btn sm ghost" onclick="qDisplay()">Display</button><button class="btn sm ghost" onclick="qShowBm()">Bookmarks</button></div></div>
+    <div class="row between"><h2 style="margin:0">Qur’an</h2><div class="row" style="gap:6px"><button class="btn sm ghost" onclick="qTajweed()">Tajweed notes</button><button class="btn sm ghost" onclick="qSaveOffline()">Save offline</button><button class="btn sm ghost" onclick="qShowSaved()">Saved</button><button class="btn sm ghost" onclick="qDisplay()">Display</button><button class="btn sm ghost" onclick="qShowBm()">Bookmarks</button></div></div>
     <div class="row" style="margin-top:12px"><div class="chips" style="margin:0" role="group" aria-label="Navigate by">${[['surah', 'Surah'], ['juz', 'Juz'], ['page', 'Page']].map(k => `<button class="qk ${start.kind === k[0] ? 'on' : ''}" data-k="${k[0]}" onclick="qKind('${k[0]}')">${k[1]}</button>`).join('')}</div>
       <div class="chips" style="margin:0" role="group" aria-label="Reading mode">${[['mushaf', 'Mushaf'], ['verse', 'Verse by verse']].map(k => `<button class="qm ${QP.mode === k[0] ? 'on' : ''}" onclick="qMode('${k[0]}')">${k[1]}</button>`).join('')}</div></div>
     <div class="row qnav" style="margin-top:12px"><button class="btn sm ghost" onclick="qMove(-1)" aria-label="Previous">Prev</button><span id="qnumwrap" style="flex:1;min-width:0"></span><button class="btn sm ghost" onclick="qMove(1)" aria-label="Next">Next</button></div>
@@ -137,6 +138,7 @@ function qDisplay() {
     <div class="field"><label>Text</label><div class="chips" style="margin:0">${chip(QP.marks, `qOpt('marks',${!QP.marks})`, 'Diacritics ' + (QP.marks ? 'on' : 'off'))}${chip(QP.tajweed, `qOpt('tajweed',${!QP.tajweed})`, 'Tajweed colours ' + (QP.tajweed ? 'on' : 'off'))}</div></div>
     <div class="field"><label>Pause between ayahs</label><div class="chips" style="margin:0">${[[0, 'Minimal'], [400, 'Short'], [800, 'Natural']].map(t => chip(QP.gap === t[0], `qOpt('gap',${t[0]})`, t[1])).join('')}</div><div class="hint">Minimal plays the next ayah straight away. Short and Natural leave time to repeat after the reciter.</div></div>
     <div class="field"><label>When a surah ends</label><div class="chips" style="margin:0">${chip(QP.autonext, `qOpt('autonext',${!QP.autonext})`, 'Continue to the next ' + (Q.kind === 'surah' ? 'surah' : Q.kind) + (QP.autonext ? ': on' : ': off'))}</div></div>
+    <div class="field"><label>Data</label><div class="chips" style="margin:0"><button class="${QP.dataSaver ? 'on' : ''}" onclick="qOpt('dataSaver',${!QP.dataSaver})" aria-pressed="${!!QP.dataSaver}">Data saver: ${QP.dataSaver ? 'on' : 'off'}</button></div><div class="hint">Data saver loads only the Arabic text. Audio plays when you press play.</div></div>
     ${QP.tajweed ? `<div class="tjlegend">${Object.values(TJ).map(v => `<span><i style="background:${v[1]}"></i>${v[0]}</span>`).join('')}</div>` : ''}`);
 }
 async function qOpt(k, v) { QP[k] = v; qSave(); $('#qbody').className = 'th-' + QP.theme + ($('#qtest') && $('#qtest').checked ? ' testmode' : ''); if (k === 'tajweed') { await qLoad(Q.kind, Q.n); } else if (Q.ayahs.length) qRender(); qDisplay(); }
@@ -285,5 +287,13 @@ async function qSaveOffline() {
 async function qRemoveOffline(n) {
   const c = await caches.open(QOFF_CACHE); await c.delete(qOffKey(n));
   localStorage.setItem('nh_offline_list', JSON.stringify(qSavedList().filter(x => x !== n))); toast(`Surah ${n} removed from offline`);
+}
+
+/* Saved surahs (read offline, as text) */
+function qShowSaved() {
+  const list = qSavedList();
+  openModal(`<h3>Saved for offline reading</h3>
+    ${list.length ? list.map(n => `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><span>Surah ${n}</span><span class="row" style="gap:6px"><button class="btn sm" onclick="closeModal();qKind('surah',${n})">Open</button><button class="btn sm ghost" onclick="qRemoveOffline(${n}).then(qShowSaved)">Remove</button></span></div>`).join('') : '<p class="hint">Nothing saved yet. Open a surah and press Save offline.</p>'}
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
 }
 

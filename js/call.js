@@ -27,7 +27,7 @@ async function callTick() {
 let callTimer = null;
 function scheduleCallTick() {
   clearTimeout(callTimer);
-  callTimer = setTimeout(async () => { await callTick(); scheduleCallTick(); }, document.hidden && !CALL ? 15000 : 3500);
+  callTimer = setTimeout(async () => { await callTick(); scheduleCallTick(); }, CALL ? 3500 : (document.hidden ? 15000 : 8000));
 }
 scheduleCallTick();
 document.addEventListener('visibilitychange', () => { scheduleCallTick(); });
@@ -104,12 +104,18 @@ async function makePc() {
   const pc = new RTCPeerConnection({ iceServers: await iceFor() }); CALL.pc = pc;
   CALL.stream.getTracks().forEach(t => pc.addTrack(t, CALL.stream));
   pc.onicecandidate = e => { if (e.candidate) sig({ t: 'ice', c: e.candidate }); };
-  pc.ontrack = e => attachRemote(e.streams[0]);
+  pc.ontrack = e => { if (e.track.kind === 'video') showRemoteVideo(e.streams[0]); else attachRemote(e.streams[0]); };
   pc.onconnectionstatechange = () => {
     if (!CALL) return; const s = pc.connectionState;
     if (s === 'connected') setLive();
     else if (s === 'disconnected') setState('Reconnecting…');
     else if (s === 'failed') { toast('The connection failed. Please try calling again.', true); callFinish(true); }
+  };
+  CALL.polite = CALL.role === 'callee'; CALL.makingOffer = false; CALL.ignoreOffer = false;
+  pc.onnegotiationneeded = async () => {
+    if (!CALL || !CALL.ready) return;             // the first offer/answer is handled by the setup steps above
+    try { CALL.makingOffer = true; await pc.setLocalDescription(); sig({ t: 'desc', description: pc.localDescription }); }
+    catch (e) { } finally { CALL.makingOffer = false; }
   };
   return pc;
 }
@@ -128,6 +134,13 @@ async function onSig(m) {
       CALL.gotAnswer = true; await CALL.pc.setRemoteDescription(m.sdp); await flushIce();
     } else if (m.t === 'ice') {
       if (CALL.pc && CALL.pc.remoteDescription) { try { await CALL.pc.addIceCandidate(m.c); } catch (e) { } } else CALL.iceQ.push(m.c);
+    } else if (m.t === 'muted') { CALL.peerMuted = !!m.on; updateDockState();
+    } else if (m.t === 'force') { CALL.forced = !!m.on; applyMic(); toast(CALL.forced ? 'Your teacher muted your microphone' : 'Your teacher unmuted your microphone');
+    } else if (m.t === 'desc') { await handleDesc(m.description);
+    } else if (m.t === 'cam') { CALL.remoteCam = !!m.on; if (m.on) showVideoWindow(); updateCamLabels(); if (!m.on && !CALL.vTrack && !CALL.rVideoOn) hideVideoWindow();
+    } else if (m.t === 'recite') { setRecite(!!m.on);
+    } else if (m.t === 'share') { CALL.shared = m.doc || null; updateDockState(); if (CALL.shared) toast('The teacher shared a document: ' + CALL.shared.title);
+    } else if (m.t === 'away') { if (m.on) toast('Warning: the student left the app during recitation', true); else toast('The student is back in the app');
     } else if (m.t === 'bye') { toast('The call has ended'); callFinish(false); }
   } catch (e) { toast('Call setup problem — please try again', true); }
 }
@@ -143,7 +156,7 @@ function attachRemote(stream) {
   } catch (e) { }
 }
 function setLive() {
-  setCallMediaSession(true);
+  setCallMediaSession(true); CALL.ready = true;
   if (!CALL || CALL.state === 'live') return; CALL.state = 'live'; CALL.t0 = Date.now(); setState('Connected');
   CALL.clockT = setInterval(() => { const s = Math.floor((Date.now() - CALL.t0) / 1000), el = $('#cdTime'); if (el) el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
   CALL.statT = setInterval(async () => {
@@ -160,7 +173,7 @@ function setLive() {
 const isStaffRole = () => ['teacher', 'scholar', 'madrasah_admin'].includes(session.role);
 function showDock() {
   if ($('#callDock')) return;
-  const staff = isStaffRole();
+  const staff = isStaffRole(), student = !!CALL.peer.code;
   const d = document.createElement('div');
   d.id = 'callDock'; d.className = 'calldock'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Live call');
   d.innerHTML = `<div class="cd-head" id="cdHead" title="Drag to move">
@@ -168,13 +181,18 @@ function showDock() {
       <div class="cd-id"><b>${esc(CALL.peer.name)}</b><span class="cd-sub"><span id="cdState">Calling…</span> · <span id="cdTime">00:00</span> · <span id="cdQ"></span></span></div>
       <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call panel" title="Minimise">–</button>
     </div>
+    <button class="cd-mini" onclick="callToggleMin()" aria-label="Show call panel" title="Show call">${esc(initials(CALL.peer.name))}</button>
     <div class="cd-body">
       <div class="cd-meter" aria-hidden="true"><i id="cdMeter"></i></div>
       <div class="cd-actions">
-        <button class="btn sm ghost" id="cdMute" onclick="callMute()">Mute</button>
+        <button class="btn sm ghost" id="cdMute" onclick="callMute()" aria-pressed="false">Mute me</button>
+        <button class="btn sm ghost" id="cdSelf" onclick="callSelfHear()" aria-pressed="false" title="Hear your own voice (use headphones to avoid echo)">Hear myself</button>
+        ${staff && student ? '<button class="btn sm ghost" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button>' : ''}
         <button class="btn sm ghost" onclick="openLibrary()">Documents</button>
         ${staff ? '<button class="btn sm ghost" onclick="callNotes()">Notes</button>' : ''}
-        ${staff && CALL.peer.code ? '<button class="btn sm ghost" onclick="callRecord()">Record session</button>' : ''}
+        ${staff && student ? '<button class="btn sm ghost" onclick="callRecord()">Record</button>' : ''}
+        ${staff && student ? '<button class="btn sm ghost" id="cdRecite" onclick="callRecite()" aria-pressed="false">Start recitation</button><button class="btn sm ghost" onclick="callShareDoc()">Share document</button>' : ''}
+        <button class="btn sm ghost" id="cdVideo" onclick="callVideo()" aria-pressed="false">Camera on</button>
         <button class="btn sm danger" onclick="callHangup()">End call</button>
       </div>
     </div>`;
@@ -182,28 +200,38 @@ function showDock() {
   document.body.classList.add('in-call');
   placeDock(d);
   makeDockDraggable(d);
+  updateDockState();
 }
 function placeDock(d) {
-  const saved = (() => { try { return JSON.parse(localStorage.getItem('nh_dock') || 'null'); } catch (e) { return null; } })();
-  const w = d.offsetWidth || 300, h = d.offsetHeight || 120;
-  const x = saved ? saved.x : Math.round((innerWidth - w) / 2), y = saved ? saved.y : Math.max(8, innerHeight - h - 16);
-  d.style.left = Math.min(Math.max(8, x), innerWidth - w - 8) + 'px';
-  d.style.top = Math.min(Math.max(8, y), innerHeight - h - 8) + 'px';
+  const w = Math.min(d.offsetWidth || 300, innerWidth - 16), h = d.offsetHeight || 120;
+  let p = null; try { p = JSON.parse(localStorage.getItem('nh_dock') || 'null'); } catch (e) { }
+  const ok = p && p.x >= 0 && p.y >= 0 && p.x + w <= innerWidth && p.y + h <= innerHeight + 4;
+  const x = ok ? p.x : Math.round((innerWidth - w) / 2), y = ok ? p.y : Math.max(8, innerHeight - h - 12);
+  d.style.left = Math.min(Math.max(8, x), Math.max(8, innerWidth - w - 8)) + 'px';
+  d.style.top = Math.min(Math.max(8, y), Math.max(8, innerHeight - h - 8)) + 'px';
 }
 function makeDockDraggable(d) {
-  const head = $('#cdHead'); let ox = 0, oy = 0, drag = false;
-  head.addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return;
-    drag = true; ox = e.clientX - d.offsetLeft; oy = e.clientY - d.offsetTop; head.setPointerCapture(e.pointerId);
+  let ox = 0, oy = 0, drag = false;
+  const canDrag = e => !e.target.closest('button') && (d.classList.contains('min') || e.target.closest('#cdHead'));
+  d.addEventListener('pointerdown', e => {
+    if (!canDrag(e)) return;
+    drag = true; ox = e.clientX - d.offsetLeft; oy = e.clientY - d.offsetTop; d.setPointerCapture(e.pointerId);
   });
-  head.addEventListener('pointermove', e => {
+  d.addEventListener('pointermove', e => {
     if (!drag) return;
     const w = d.offsetWidth, h = d.offsetHeight;
     d.style.left = Math.min(Math.max(8, e.clientX - ox), innerWidth - w - 8) + 'px';
     d.style.top = Math.min(Math.max(8, e.clientY - oy), innerHeight - h - 8) + 'px';
   });
-  const stop = () => { if (!drag) return; drag = false; try { localStorage.setItem('nh_dock', JSON.stringify({ x: d.offsetLeft, y: d.offsetTop })); } catch (e) { } };
-  head.addEventListener('pointerup', stop); head.addEventListener('pointercancel', stop);
+  const stop = () => {
+    if (!drag) return; drag = false;
+    const w = d.offsetWidth, h = d.offsetHeight;
+    const toLeft = d.offsetLeft + w / 2 < innerWidth / 2;               // land on the nearer side
+    d.style.left = (toLeft ? 8 : Math.max(8, innerWidth - w - 8)) + 'px';
+    d.style.top = Math.min(Math.max(8, d.offsetTop), Math.max(8, innerHeight - h - 8)) + 'px';
+    try { localStorage.setItem('nh_dock', JSON.stringify({ x: d.offsetLeft, y: d.offsetTop })); } catch (e) { }
+  };
+  d.addEventListener('pointerup', stop); d.addEventListener('pointercancel', stop);
   window.addEventListener('resize', () => { const el = $('#callDock'); if (el) placeDock(el); });
 }
 function callToggleMin() {
@@ -211,7 +239,36 @@ function callToggleMin() {
   const b = $('#cdMinBtn'); if (b) { b.textContent = min ? '+' : '–'; b.setAttribute('aria-label', min ? 'Show call panel' : 'Minimise call panel'); }
 }
 function setState(t) { const e = $('#cdState'); if (e) e.textContent = t; }
-function callMute() { if (!CALL || !CALL.stream) return; CALL.muted = !CALL.muted; CALL.stream.getTracks().forEach(t => { t.enabled = !CALL.muted; }); const b = $('#cdMute'); if (b) b.textContent = CALL.muted ? 'Unmute' : 'Mute'; }
+function applyMic() {
+  if (!CALL || !CALL.stream) return;
+  const on = !(CALL.selfMuted || CALL.forced);
+  CALL.stream.getAudioTracks().forEach(t => { t.enabled = on; });
+  updateDockState();
+}
+function callMute() {
+  if (!CALL || !CALL.stream) return;
+  if (CALL.forced && !CALL.selfMuted) { toast('Your teacher has muted you', true); return; }
+  CALL.selfMuted = !CALL.selfMuted; applyMic(); sig({ t: 'muted', on: CALL.selfMuted });
+}
+function callForce() {
+  if (!CALL || !CALL.peer.code) return;
+  CALL.forceOn = !CALL.forceOn; sig({ t: 'force', on: CALL.forceOn });
+  toast(CALL.forceOn ? 'Student microphone muted' : 'Student microphone unmuted'); updateDockState();
+}
+function callSelfHear() {
+  if (!CALL || !CALL.stream) return;
+  if (CALL.self) { try { CALL.self.pause(); } catch (e) { } CALL.self = null; }
+  else { const a = new Audio(); a.srcObject = CALL.stream; a.volume = 0.35; a.play().catch(() => toast('Tap the screen to hear yourself', false)); CALL.self = a; }
+  updateDockState();
+}
+function updateDockState() {
+  if (!CALL) return;
+  const m = $('#cdMute'); if (m) { m.textContent = CALL.selfMuted ? 'Unmute me' : 'Mute me'; m.setAttribute('aria-pressed', !!CALL.selfMuted); m.disabled = !!CALL.forced && !CALL.selfMuted; }
+  const s = $('#cdSelf'); if (s) { s.textContent = CALL.self ? 'Stop hearing myself' : 'Hear myself'; s.setAttribute('aria-pressed', !!CALL.self); }
+  const f = $('#cdForce'); if (f) { f.textContent = CALL.forceOn ? 'Unmute student' : 'Mute student'; f.setAttribute('aria-pressed', !!CALL.forceOn); }
+  const st = $('#cdState');
+  if (st && CALL.state === 'live') st.textContent = CALL.forced ? 'Muted by your teacher' : CALL.selfMuted ? 'You are muted' : 'Connected';
+}
 function callRecord() { if (!CALL || !CALL.peer.code) return; PRECODE = CALL.peer.code; PREMODE = 'online'; PRENOTES = CALL.notes; go('tdash'); }
 const CALL_TAGS = ['Makhraj', 'Madd', 'Ghunnah', 'Waqf', 'Wrong word', 'Hesitation', 'Tashkeel'];
 function callNotes() {
@@ -237,7 +294,10 @@ function callFinish(notifyServer) {
 }
 function callCleanup() {
   const c = CALL; CALL = null; stopRing(); if (!c) return;
+  if (c.vTrack) { try { c.vTrack.stop(); } catch (e) { } }   // release the camera when the call ends
+  hideVideoWindow();
   [c.ringTimeout, c.readyT, c.clockT, c.statT, c.meterT].forEach(t => { clearTimeout(t); clearInterval(t); });
+  try { c.self && c.self.pause(); } catch (e) { }
   try { c.stream && c.stream.getTracks().forEach(t => t.stop()); } catch (e) { }
   try { c.pc && c.pc.close(); } catch (e) { }
   try { c.meterCtx && c.meterCtx.close(); } catch (e) { }
@@ -245,4 +305,106 @@ function callCleanup() {
   const d = $('#callDock'); if (d) d.remove(); const r = $('#callRing'); if (r) r.remove();
   document.body.classList.remove('in-call');
   setCallMediaSession(false);
+  document.body.classList.remove('recite-lock'); const rb = $('#reciteBanner'); if (rb) rb.remove();
+}
+
+/* ---- Recitation mode: teacher-started. The student's Qur'an and other pages are locked until it ends. ---- */
+const RECITE_LOCKED = ['quran', 'practice', 'library', 'notices'];
+function callRecite() {
+  if (!CALL || !CALL.peer.code) return;
+  CALL.reciteOn = !CALL.reciteOn; sig({ t: 'recite', on: CALL.reciteOn }); setRecite(CALL.reciteOn);
+  toast(CALL.reciteOn ? 'Recitation started. The student’s pages are locked.' : 'Recitation ended');
+}
+function setRecite(on) {
+  if (!CALL) return;
+  CALL.recite = on;
+  document.body.classList.toggle('recite-lock', on);
+  if (!isStaffRole()) {
+    if (on && typeof view !== 'undefined' && RECITE_LOCKED.indexOf(view) >= 0 && typeof go === 'function') go('progress');
+    let b = $('#reciteBanner');
+    if (on && !b) { b = document.createElement('div'); b.id = 'reciteBanner'; b.className = 'recite-banner'; b.setAttribute('role', 'status'); b.textContent = 'Recitation in progress. The Qur’an and other pages are paused until your teacher ends it.'; document.body.appendChild(b); }
+    if (!on && b) b.remove();
+  }
+  const r = $('#cdRecite'); if (r) { r.textContent = on ? 'End recitation' : 'Start recitation'; r.setAttribute('aria-pressed', !!on); }
+  updateDockState();
+}
+function callShareDoc() {
+  if (!CALL || !CALL.peer.code) return;
+  openLibrary(d => { CALL.sharedOut = d; sig({ t: 'share', doc: d }); toast('Shared with the student: ' + d.title); });
+}
+function callStopShare() { if (!CALL) return; CALL.sharedOut = null; sig({ t: 'share', doc: null }); toast('Sharing stopped'); }
+/* A student who leaves the app during recitation is reported to the teacher. */
+document.addEventListener('visibilitychange', () => {
+  if (CALL && CALL.recite && !isStaffRole()) sig({ t: 'away', on: document.hidden });
+});
+
+/* ---- Video: asked for, allowed, then added to the live call. Either side may ask; the other may decline. ---- */
+async function handleDesc(desc) {
+  if (!CALL || !CALL.pc) return;
+  const pc = CALL.pc;
+  const collision = desc.type === 'offer' && (CALL.makingOffer || pc.signalingState !== 'stable');
+  CALL.ignoreOffer = !CALL.polite && collision;
+  if (CALL.ignoreOffer) return;
+  try {
+    await pc.setRemoteDescription(desc);
+    if (desc.type === 'offer') { await pc.setLocalDescription(); sig({ t: 'desc', description: pc.localDescription }); }
+  } catch (e) { }
+}
+function callVideo() {
+  if (!CALL || !CALL.ready) { toast('Connect the call first, then turn on your camera', true); return; }
+  if (CALL.vTrack) { stopVideo(true); return; }
+  startVideo();
+}
+function lowData() { try { return localStorage.getItem('nh_lowdata') === '1'; } catch (e) { return false; } }
+async function startVideo() {
+  if (!CALL || !CALL.pc || CALL.vTrack) return;
+  const low = lowData();
+  const size = low ? { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } } : { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20, max: 24 } };
+  let cam;
+  try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', ...size } }); }
+  catch (e) { toast('Allow camera access to turn on your camera', true); return; }
+  const track = cam.getVideoTracks()[0];
+  CALL.vTrack = track; CALL.vSender = CALL.pc.addTrack(track, cam);
+  try { const p = CALL.vSender.getParameters(); p.encodings = [{ maxBitrate: low ? 150000 : 450000 }]; await CALL.vSender.setParameters(p); } catch (e) { }
+  sig({ t: 'cam', on: true });
+  showVideoWindow(); const l = $('#cvLocal'); if (l) l.srcObject = cam; updateCamLabels();
+  const b = $('#cdVideo'); if (b) { b.textContent = 'Stop video'; b.setAttribute('aria-pressed', 'true'); }
+}
+function stopVideo(tellOther) {
+  if (!CALL) return;
+  if (CALL.vSender && CALL.pc) { try { CALL.pc.removeTrack(CALL.vSender); } catch (e) { } }
+  if (CALL.vTrack) { try { CALL.vTrack.stop(); } catch (e) { } }
+  CALL.vTrack = null; CALL.vSender = null;
+  if (tellOther) sig({ t: 'cam', on: false });
+  const l = $('#cvLocal'); if (l) l.srcObject = null;
+  const b = $('#cdVideo'); if (b) { b.textContent = 'Video'; b.setAttribute('aria-pressed', 'false'); }
+  updateCamLabels(); if (!CALL.rVideoOn) hideVideoWindow();
+}
+function showRemoteVideo(stream) {
+  if (!CALL) return;
+  CALL.rVideoOn = true; showVideoWindow(); updateCamLabels();
+  const r = $('#cvRemote'); if (r) r.srcObject = stream;
+  stream.onremovetrack = () => { if (!stream.getVideoTracks().length) { CALL.rVideoOn = false; const x = $('#cvRemote'); if (x) x.srcObject = null; if (!CALL.vTrack) hideVideoWindow(); } };
+}
+function showVideoWindow() {
+  let w = $('#callVideo');
+  if (!w) {
+    w = document.createElement('div'); w.id = 'callVideo'; w.className = 'callvideo'; w.setAttribute('role', 'region'); w.setAttribute('aria-label', 'Video call');
+    w.innerHTML = `<div class="cv-head"><span class="cd-grip" aria-hidden="true">⋮⋮</span><span class="cv-title">Video</span></div>
+      <div class="cv-stage"><video id="cvRemote" autoplay playsinline></video><div class="cv-off" id="cvOff">${esc(CALL ? CALL.peer.name : '')}<br><span>Camera off</span></div><video id="cvLocal" autoplay playsinline muted></video><span class="cv-you" id="cvYou">You: camera off</span></div>`;
+    document.body.appendChild(w);
+    if (typeof makeDraggable === 'function') makeDraggable(w, w.querySelector('.cv-head'));
+  }
+  w.style.display = 'block';
+}
+function hideVideoWindow() { const w = $('#callVideo'); if (w) w.remove(); }
+/* Each side sees the other's camera, or a tile when it is off. Audio keeps working either way. */
+function updateCamLabels() {
+  if (!CALL) return;
+  const off = $('#cvOff'), you = $('#cvYou'), r = $('#cvRemote'), l = $('#cvLocal');
+  if (off) off.style.display = (CALL.rVideoOn && CALL.remoteCam !== false) ? 'none' : 'flex';
+  if (you) you.textContent = CALL.vTrack ? 'You: camera on' : 'You: camera off';
+  if (l) l.style.display = CALL.vTrack ? 'block' : 'none';
+  if (r) r.style.display = CALL.rVideoOn ? 'block' : 'none';
+  const b = $('#cdVideo'); if (b) { b.textContent = CALL.vTrack ? 'Camera off' : 'Camera on'; b.setAttribute('aria-pressed', !!CALL.vTrack); }
 }
