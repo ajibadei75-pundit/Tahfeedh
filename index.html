@@ -729,6 +729,7 @@ setInterval(ping,45000);document.addEventListener('visibilitychange',ping);
   if(session){try{const u=await api('app_whoami',{p_token:session.token});session={...session,...u,token:session.token};localStorage.setItem('nh_session',JSON.stringify(session))}catch(e){if(navigator.onLine){session=null;localStorage.removeItem('nh_session')}}}
   buildHeader();await loadPlan();
   const q=new URLSearchParams(location.search),v=q.get('verify'),g=q.get('go');
+  if(q.get('answer')==='1')window.NH_AUTO_ANSWER=true;
   if(v){go('verify');$('#vc').value=v;runVerify()}
   else if(g&&VIEWS[g]){go(g)}
   else go(defaultView());

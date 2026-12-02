@@ -72,8 +72,9 @@ async function callUser(id, name, code) {
 function showRinging(p) {
   CALL = { id: p.id, room: p.room, role: 'callee', state: 'ringing-in', peer: { id: p.peer_id, name: p.peer_name, code: p.peer_code, role: p.peer_role }, notes: '', iceQ: [], muted: false };
   const d = document.createElement('div'); d.id = 'callRing'; d.className = 'callring'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-label', 'Incoming call');
-  d.innerHTML = `<div class="ringbox"><div class="ringavatar">${esc(initials(p.peer_name))}</div><div class="meta">Incoming call</div><h2 style="margin:4px 0 16px">${esc(p.peer_name)}</h2><div class="row" style="justify-content:center"><button class="btn" onclick="callAccept()">Answer</button><button class="btn danger" onclick="callDecline()">Decline</button></div></div>`;
+  d.innerHTML = `<div class="ringbox"><div class="ringavatar">${esc(initials(p.peer_name))}</div><div class="meta">Incoming call</div><h2 style="margin:4px 0 16px">${esc(p.peer_name)}</h2><div class="ring-actions"><button class="ring-btn allow" onclick="callAccept()" aria-label="Allow call">Allow</button><button class="ring-btn decline" onclick="callDecline()" aria-label="Decline call">Decline</button></div></div>`;
   document.body.appendChild(d); startRing();
+  if (window.NH_AUTO_ANSWER) { window.NH_AUTO_ANSWER = false; setTimeout(() => callAccept(), 400); }   // came from the notification's Answer button
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(r => r && r.showNotification('Incoming call', { body: p.peer_name + ' is calling you on Noor Hifz', tag: 'nh-call', icon: '/icons/icon-192.png' })).catch(() => { });
 }
 async function callAccept() {
@@ -165,6 +166,8 @@ function setLive() {
       st.forEach(r => { if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime; if (r.type === 'inbound-rtp' && r.kind === 'audio') { lost = r.packetsLost || 0; recv = r.packetsReceived || 0; } });
       const loss = recv ? lost / (lost + recv) : 0, q = el => { const e = $('#cdQ'); if (e) e.textContent = el; };
       q(rtt !== null && rtt > .5 || loss > .1 ? 'Poor connection' : rtt !== null && rtt > .25 || loss > .03 ? 'Fair connection' : 'Good connection');
+      const poor = rtt !== null && rtt > .5 || loss > .1; CALL.poorCount = poor ? (CALL.poorCount || 0) + 1 : 0;
+      if (CALL.poorCount === 4 && CALL.vTrack) toast('Weak connection. Turn your camera off to keep the audio clear.', true);
     } catch (e) { }
   }, 3000);
 }
@@ -174,27 +177,29 @@ const isStaffRole = () => ['teacher', 'scholar', 'madrasah_admin'].includes(sess
 function showDock() {
   if ($('#callDock')) return;
   const staff = isStaffRole(), student = !!CALL.peer.code;
+  const ini = esc(initials(CALL.peer.name));
   const d = document.createElement('div');
   d.id = 'callDock'; d.className = 'calldock'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Live call');
   d.innerHTML = `<div class="cd-head" id="cdHead" title="Drag to move">
-      <span class="cd-grip" aria-hidden="true">⋮⋮</span>
+      <div class="cd-avatar" aria-hidden="true">${ini}</div>
       <div class="cd-id"><b>${esc(CALL.peer.name)}</b><span class="cd-sub"><span id="cdState">Calling…</span> · <span id="cdTime">00:00</span> · <span id="cdQ"></span></span></div>
-      <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call panel" title="Minimise">–</button>
+      <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call" title="Minimise">–</button>
     </div>
-    <button class="cd-mini" onclick="callToggleMin()" aria-label="Show call panel" title="Show call">${esc(initials(CALL.peer.name))}</button>
+    <button class="cd-mini" onclick="callToggleMin()" aria-label="Show call" title="Show call">${ini}</button>
     <div class="cd-body">
       <div class="cd-meter" aria-hidden="true"><i id="cdMeter"></i></div>
-      <div class="cd-actions">
-        <button class="btn sm ghost" id="cdMute" onclick="callMute()" aria-pressed="false">Mute me</button>
-        <button class="btn sm ghost" id="cdSelf" onclick="callSelfHear()" aria-pressed="false" title="Hear your own voice (use headphones to avoid echo)">Hear myself</button>
-        ${staff && student ? '<button class="btn sm ghost" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button>' : ''}
-        <button class="btn sm ghost" onclick="openLibrary()">Documents</button>
-        ${staff ? '<button class="btn sm ghost" onclick="callNotes()">Notes</button>' : ''}
-        ${staff && student ? '<button class="btn sm ghost" onclick="callRecord()">Record</button>' : ''}
-        ${staff && student ? '<button class="btn sm ghost" id="cdRecite" onclick="callRecite()" aria-pressed="false">Start recitation</button><button class="btn sm ghost" onclick="callShareDoc()">Share document</button>' : ''}
-        <button class="btn sm ghost" id="cdVideo" onclick="callVideo()" aria-pressed="false">Camera on</button>
-        <button class="btn sm danger" onclick="callHangup()">End call</button>
+      <div class="cd-grid">
+        <button class="cd-round" id="cdMute" onclick="callMute()" aria-pressed="false">Mute me</button>
+        <button class="cd-round" id="cdVideo" onclick="callVideo()" aria-pressed="false">Camera on</button>
+        <button class="cd-round" id="cdSelf" onclick="callSelfHear()" aria-pressed="false" title="Hear your own voice (use headphones)">Hear me</button>
+        ${staff && student ? '<button class="cd-round" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button>' : ''}
+        ${staff && student ? '<button class="cd-round" id="cdRecite" onclick="callRecite()" aria-pressed="false">Recite</button>' : ''}
+        ${staff && student ? '<button class="cd-round" onclick="callShareDoc()">Share</button>' : ''}
+        <button class="cd-round" onclick="openLibrary()">Documents</button>
+        ${staff ? '<button class="cd-round" onclick="callNotes()">Notes</button>' : ''}
+        ${staff && student ? '<button class="cd-round" onclick="callRecord()">Record</button>' : ''}
       </div>
+      <button class="cd-end" onclick="callHangup()">End call</button>
     </div>`;
   document.body.appendChild(d);
   document.body.classList.add('in-call');
@@ -203,10 +208,10 @@ function showDock() {
   updateDockState();
 }
 function placeDock(d) {
-  const w = Math.min(d.offsetWidth || 300, innerWidth - 16), h = d.offsetHeight || 120;
+  const w = Math.min(d.offsetWidth || 300, innerWidth - 16), h = d.offsetHeight || 200;
   let p = null; try { p = JSON.parse(localStorage.getItem('nh_dock') || 'null'); } catch (e) { }
   const ok = p && p.x >= 0 && p.y >= 0 && p.x + w <= innerWidth && p.y + h <= innerHeight + 4;
-  const x = ok ? p.x : Math.round((innerWidth - w) / 2), y = ok ? p.y : Math.max(8, innerHeight - h - 12);
+  const x = ok ? p.x : Math.round((innerWidth - w) / 2), y = ok ? p.y : Math.round((innerHeight - h) / 2);
   d.style.left = Math.min(Math.max(8, x), Math.max(8, innerWidth - w - 8)) + 'px';
   d.style.top = Math.min(Math.max(8, y), Math.max(8, innerHeight - h - 8)) + 'px';
 }
@@ -267,7 +272,7 @@ function updateDockState() {
   const s = $('#cdSelf'); if (s) { s.textContent = CALL.self ? 'Stop hearing myself' : 'Hear myself'; s.setAttribute('aria-pressed', !!CALL.self); }
   const f = $('#cdForce'); if (f) { f.textContent = CALL.forceOn ? 'Unmute student' : 'Mute student'; f.setAttribute('aria-pressed', !!CALL.forceOn); }
   const st = $('#cdState');
-  if (st && CALL.state === 'live') st.textContent = CALL.forced ? 'Muted by your teacher' : CALL.selfMuted ? 'You are muted' : 'Connected';
+  if (st && CALL.state === 'live') st.textContent = (CALL.forced ? 'Muted by your teacher' : CALL.selfMuted ? 'You are muted' : 'Connected') + (CALL.peerMuted ? ' · other person muted' : '');
 }
 function callRecord() { if (!CALL || !CALL.peer.code) return; PRECODE = CALL.peer.code; PREMODE = 'online'; PRENOTES = CALL.notes; go('tdash'); }
 const CALL_TAGS = ['Makhraj', 'Madd', 'Ghunnah', 'Waqf', 'Wrong word', 'Hesitation', 'Tashkeel'];
@@ -390,8 +395,8 @@ function showVideoWindow() {
   let w = $('#callVideo');
   if (!w) {
     w = document.createElement('div'); w.id = 'callVideo'; w.className = 'callvideo'; w.setAttribute('role', 'region'); w.setAttribute('aria-label', 'Video call');
-    w.innerHTML = `<div class="cv-head"><span class="cd-grip" aria-hidden="true">⋮⋮</span><span class="cv-title">Video</span></div>
-      <div class="cv-stage"><video id="cvRemote" autoplay playsinline></video><div class="cv-off" id="cvOff">${esc(CALL ? CALL.peer.name : '')}<br><span>Camera off</span></div><video id="cvLocal" autoplay playsinline muted></video><span class="cv-you" id="cvYou">You: camera off</span></div>`;
+    w.innerHTML = `<div class="cv-head"><span class="cd-grip" aria-hidden="true">⋮⋮</span><span class="cv-title">Video</span><button class="cv-btn" onclick="popOutVideo()" aria-label="Pop out video">Pop out</button></div>
+      <div class="cv-stage"><video id="cvRemote" autoplay playsinline></video><div class="cv-off" id="cvOff">${esc(CALL ? CALL.peer.name : '')}<br><span>Camera off</span></div><video id="cvLocal" autoplay playsinline muted></video><span class="cv-you" id="cvYou">You: camera off</span><span class="cv-muted" id="cvMuted" style="display:none">Muted</span></div>`;
     document.body.appendChild(w);
     if (typeof makeDraggable === 'function') makeDraggable(w, w.querySelector('.cv-head'));
   }
@@ -407,4 +412,12 @@ function updateCamLabels() {
   if (l) l.style.display = CALL.vTrack ? 'block' : 'none';
   if (r) r.style.display = CALL.rVideoOn ? 'block' : 'none';
   const b = $('#cdVideo'); if (b) { b.textContent = CALL.vTrack ? 'Camera off' : 'Camera on'; b.setAttribute('aria-pressed', !!CALL.vTrack); }
+  const mu = $('#cvMuted'); if (mu) mu.style.display = CALL.peerMuted ? 'block' : 'none';
+}
+/* Pop out: the other person's video floats above other apps (Picture-in-Picture), where the device supports it. */
+function popOutVideo() {
+  const r = $('#cvRemote'), l = $('#cvLocal');
+  const v = r && r.srcObject && r.style.display !== 'none' ? r : (l && l.srcObject && l.style.display !== 'none' ? l : null);
+  if (!v || !document.pictureInPictureEnabled || !v.requestPictureInPicture) { toast('Floating video is not supported on this device or browser', true); return; }
+  v.requestPictureInPicture().catch(() => toast('Floating video could not start. Try again with the video on.', true));
 }

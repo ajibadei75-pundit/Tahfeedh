@@ -349,3 +349,32 @@ body.recite-lock .tabsbar, body.recite-lock .bottomnav, body.recite-lock .qplaye
 .floatwin { max-height: calc(100dvh - 96px); }
 .panel, .card { max-width: 100%; }
 @media (max-width: 380px) { .btn { padding-left: 12px; padding-right: 12px; } }
+
+/* ===== Call design (v2): centred, round controls, clear header, fits every phone ===== */
+.calldock { width: min(340px, calc(100vw - 16px)); border-radius: 22px; background: var(--accent); color: var(--on-accent); padding: 0; }
+.cd-head { display: flex; align-items: center; gap: 10px; padding: 14px 14px 8px; }
+.cd-avatar { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: rgba(255,255,255,.16); font-family: var(--font-heading); font-size: 18px; font-weight: 600; }
+.cd-id { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.cd-id b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-sub { font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-body { padding: 4px 14px 14px; }
+.cd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.cd-round { min-height: 56px; border-radius: 16px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: inherit; font-size: 12px; font-weight: 600; line-height: 1.15; padding: 6px 4px; cursor: pointer; }
+.cd-round[aria-pressed="true"] { background: rgba(255,255,255,.28); border-color: transparent; }
+.cd-round:disabled { opacity: .5; cursor: not-allowed; }
+.cd-end { width: 100%; min-height: 48px; margin-top: 12px; border: 0; border-radius: 16px; background: #B3402A; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+.calldock .cd-meter { margin-top: 4px; }
+@media (max-width: 380px) { .cd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .calldock { width: calc(100vw - 16px); } }
+/* minimised: a round icon with initials */
+.calldock.min { width: 58px; height: 58px; border-radius: 50%; }
+.calldock .cd-mini { display: none; }
+.calldock.min .cd-mini { display: grid; place-items: center; width: 58px; height: 58px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
+/* incoming call: big Allow and Decline */
+.ring-actions { display: flex; gap: 14px; justify-content: center; margin-top: 18px; }
+.ring-btn { min-width: 128px; min-height: 56px; border: 0; border-radius: 28px; font-size: 17px; font-weight: 700; color: #fff; cursor: pointer; }
+.ring-btn.allow { background: #2F7A46; }
+.ring-btn.decline { background: #B3402A; }
+.ringbox .ringavatar { font-family: var(--font-heading); }
+.cv-btn { margin-left: auto; min-height: 30px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.6); background: transparent; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cv-muted { position: absolute; left: 6px; top: 6px; background: #B3402A; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+
