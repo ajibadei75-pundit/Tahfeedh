@@ -394,6 +394,7 @@ async function afterAuth(msg){
   toast(msg);go(defaultView());
   if(typeof ensureGender==='function')ensureGender();ping();if(typeof scheduleReminder==='function')scheduleReminder();
   if(typeof enforcePasswordChange==='function')enforcePasswordChange();
+  if(typeof listenRing==='function')listenRing();
 }
 function signOut(silent){
   if(typeof callCleanup==='function')callCleanup();
@@ -762,6 +763,7 @@ setInterval(ping,45000);document.addEventListener('visibilitychange',ping);
   ping();if(typeof ensureGender==='function')ensureGender();if(typeof scheduleReminder==='function')scheduleReminder();
   if(session&&typeof enforcePasswordChange==='function')enforcePasswordChange();
   if(session&&typeof enableCallAlerts==='function'&&typeof Notification!=='undefined'&&Notification.permission==='granted')enableCallAlerts(false);
+  if(session&&typeof listenRing==='function')listenRing();
 })();
 </script>
 </body>

@@ -63,7 +63,7 @@ async function callUser(id, name, code) {
   try {
     const r = await api('call_start', { p_token: tk(), p_target_id: id });
     CALL = { id: r.id, room: r.room, role: 'caller', state: 'ringing-out', peer: { id, name, code: code || null }, stream, notes: '', iceQ: [], muted: false };
-    openChannel(); showDock(); setState('Calling…'); sendCallAlert(r.id);
+    openChannel(); showDock(); setState('Ringing…'); sendCallAlert(r.id); pingRing(id);
     CALL.ringTimeout = setTimeout(() => { if (CALL && CALL.state === 'ringing-out') { api('call_end', { p_token: tk(), p_id: CALL.id }).catch(() => { }); toast('No answer', true); callCleanup(); } }, 55000);
   } catch (e) { stream.getTracks().forEach(t => t.stop()); toast(e.message, true); }
 }
@@ -87,28 +87,47 @@ async function callAccept() {
   } catch (e) { stream.getTracks().forEach(t => t.stop()); toast(e.message, true); stopRing(); callCleanup(); }
 }
 async function callDecline() { const id = CALL && CALL.id; stopRing(); callCleanup(); if (id) api('call_respond', { p_token: tk(), p_id: id, p_accept: false }).catch(() => { }); }
-let CALL_RING_AUDIO = null;
+let CALL_RING_AUDIO = null, ringSched = null;
+/* Continuous ring: a two-tone pattern that repeats every few seconds until the call is answered or declined. */
+function ringTone() {
+  try {
+    ringCtx = ringCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ringCtx.state === 'suspended') ringCtx.resume();
+    const schedule = () => {
+      const t0 = ringCtx.currentTime + 0.05;
+      for (let k = 0; k < 3; k++) {
+        const s = t0 + k * 2.2;
+        [[0, 660], [0.45, 880]].forEach(([off, f]) => {
+          const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+          o.type = 'sine'; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, s + off);
+          g.gain.exponentialRampToValueAtTime(0.6, s + off + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, s + off + 0.4);
+          o.connect(g); g.connect(ringCtx.destination);
+          o.start(s + off); o.stop(s + off + 0.45);
+        });
+      }
+    };
+    schedule(); ringSched = setInterval(schedule, 6600);
+  } catch (e) { }
+}
 function startRing() {
-  const fallback = () => {
-    const beep = () => { try { ringCtx = ringCtx || new (window.AudioContext || window.webkitAudioContext)(); const o = ringCtx.createOscillator(), g = ringCtx.createGain(); o.frequency.value = 660; g.gain.value = .35; o.connect(g); g.connect(ringCtx.destination); o.start(); o.stop(ringCtx.currentTime + .7); } catch (e) { } };
-    beep(); if (!ringTimer) ringTimer = setInterval(beep, 2000);
-  };
   try {
     CALL_RING_AUDIO = new Audio('/audio/ringtone.mp3');
     CALL_RING_AUDIO.loop = true; CALL_RING_AUDIO.volume = 1;
-    CALL_RING_AUDIO.onerror = () => { CALL_RING_AUDIO = null; fallback(); };
-    CALL_RING_AUDIO.play().catch(() => { CALL_RING_AUDIO = null; fallback(); });
-  } catch (e) { fallback(); }
-  if (navigator.vibrate) ringTimer = ringTimer || setInterval(() => navigator.vibrate([400, 200, 400]), 2400);
+    CALL_RING_AUDIO.onerror = () => { CALL_RING_AUDIO = null; ringTone(); };
+    CALL_RING_AUDIO.play().catch(() => { CALL_RING_AUDIO = null; ringTone(); });
+  } catch (e) { ringTone(); }
+  if (navigator.vibrate) ringTimer = setInterval(() => navigator.vibrate([500, 250, 500, 1200]), 2200);
   document.title = 'Incoming call · Noor Hifz';
 }
-function stopRing() { clearInterval(ringTimer); ringTimer = null; try { if (CALL_RING_AUDIO) CALL_RING_AUDIO.pause(); } catch (e) { } CALL_RING_AUDIO = null; try { ringCtx && ringCtx.close(); } catch (e) { } ringCtx = null; document.title = "Noor Hifz — Qur'an Memorization & Madrasah Tahfidh"; const r = $('#callRing'); if (r) r.remove(); }
+function stopRing() { clearInterval(ringTimer); ringTimer = null; clearInterval(ringSched); ringSched = null; try { if (CALL_RING_AUDIO) CALL_RING_AUDIO.pause(); } catch (e) { } CALL_RING_AUDIO = null; try { ringCtx && ringCtx.close(); } catch (e) { } ringCtx = null; document.title = "Noor Hifz — Qur'an Memorization & Madrasah Tahfidh"; const r = $('#callRing'); if (r) r.remove(); }
 
 /* ---------- signalling + WebRTC ---------- */
 function openChannel() {
   const ch = sb.channel('call:' + CALL.room, { config: { broadcast: { self: false } } }); CALL.ch = ch;
   ch.on('broadcast', { event: 'sig' }, m => onSig(m.payload)).subscribe(st => {
-    if (st === 'SUBSCRIBED' && CALL && CALL.role === 'callee') { sig({ t: 'ready' }); let n = 0; CALL.readyT = setInterval(() => { if (!CALL || CALL.answered || n++ > 20) clearInterval(CALL && CALL.readyT); else sig({ t: 'ready' }); }, 1500); }
+    if (st === 'SUBSCRIBED' && CALL && CALL.role === 'callee') { sig({ t: 'ready' }); let n = 0; CALL.readyT = setInterval(() => { if (!CALL || CALL.answered || n++ > 40) clearInterval(CALL && CALL.readyT); else sig({ t: 'ready' }); }, 500); }
     if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') toast('Could not set up the call connection', true);
   });
 }
@@ -213,6 +232,7 @@ function showDock() {
       <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call" title="Minimise">${I.down}</button>
       <span class="cd-live"><i aria-hidden="true"></i>Live</span>
     </div>
+    <video id="cdStageVideo" class="cd-stagevideo" autoplay playsinline style="display:none"></video>
     <div class="cd-avatar-lg" aria-hidden="true">${ini}</div>
     <div class="cd-name">${nm}</div>
     <div class="cd-state"><span id="cdState">Calling…</span></div>
@@ -427,7 +447,8 @@ function showRemoteVideo(stream) {
   if (!CALL) return;
   CALL.rVideoOn = true; showVideoWindow(); updateCamLabels();
   const r = $('#cvRemote'); if (r) r.srcObject = stream;
-  stream.onremovetrack = () => { if (!stream.getVideoTracks().length) { CALL.rVideoOn = false; const x = $('#cvRemote'); if (x) x.srcObject = null; if (!CALL.vTrack) hideVideoWindow(); } };
+  const sv = $('#cdStageVideo'); if (sv) sv.srcObject = stream;
+  stream.onremovetrack = () => { if (!stream.getVideoTracks().length) { CALL.rVideoOn = false; const x = $('#cvRemote'); if (x) x.srcObject = null; const y = $('#cdStageVideo'); if (y) y.srcObject = null; updateCamLabels(); if (!CALL.vTrack) hideVideoWindow(); } };
 }
 function showVideoWindow() {
   let w = $('#callVideo');
@@ -450,6 +471,9 @@ function updateCamLabels() {
   if (l) l.style.display = CALL.vTrack ? 'block' : 'none';
   if (r) r.style.display = CALL.rVideoOn ? 'block' : 'none';
   const b = $('#cdVideo'); if (b) { b.textContent = CALL.vTrack ? 'Camera off' : 'Camera on'; b.setAttribute('aria-pressed', !!CALL.vTrack); }
+  const av = document.querySelector('#callDock .cd-avatar-lg'), sv = $('#cdStageVideo');
+  if (av) av.style.display = CALL.rVideoOn ? 'none' : '';
+  if (sv) sv.style.display = CALL.rVideoOn ? 'block' : 'none';
   const mu = $('#cvMuted'); if (mu) mu.style.display = CALL.peerMuted ? 'block' : 'none';
 }
 /* Pop out: the other person's video floats above other apps (Picture-in-Picture), where the device supports it. */
@@ -475,4 +499,18 @@ function bindSlide() {
   };
   t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
   t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); callAccept(); } });
+}
+
+/* Instant ring: the callee listens on a channel for their own user; the caller pings it when calling. */
+function listenRing() {
+  if (!session || !sb || window.__ringCh) return;
+  const c = sb.channel('user:' + session.id);
+  c.on('broadcast', { event: 'ring' }, () => { callTick(); });
+  c.subscribe(); window.__ringCh = c;
+}
+function pingRing(userId) {
+  try {
+    const c = sb.channel('user:' + userId);
+    c.subscribe(s => { if (s === 'SUBSCRIBED') { c.send({ type: 'broadcast', event: 'ring', payload: {} }).finally(() => setTimeout(() => sb.removeChannel(c), 800)); } });
+  } catch (e) { }
 }

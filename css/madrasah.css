@@ -500,3 +500,27 @@ body.recite-lock .tabsbar, body.recite-lock .bottomnav, body.recite-lock .qplaye
 .calldock.min { text-align: left; padding: 10px; border-radius: 22px; }
 @media (max-width: 380px) { .cd-circle { width: 60px; height: 60px; } .cd-endc { width: 68px; height: 68px; } .cd-avatar-lg { width: 88px; height: 88px; font-size: 28px; } .cd-timer { font-size: 34px; } }
 
+/* ===== Call v7: full-screen, brand colours, camera in the main stage ===== */
+.calldock { position: fixed; inset: 0; left: 0; top: 0; right: 0; bottom: 0; transform: none; width: 100%; max-width: none; height: 100%; max-height: none; overflow-y: auto; border-radius: 0; border: 0; padding: calc(14px + env(safe-area-inset-top)) 22px calc(20px + env(safe-area-inset-bottom)); background: radial-gradient(120% 80% at 50% 0%, #0E5C52 0%, #0B4A43 45%, #082F2B 100%); color: #F7F3E8; z-index: 80; }
+.calldock .cd-live { background: rgba(179,139,46,.2); color: #EBD292; }
+.calldock .cd-live i { background: #EBD292; }
+.calldock .cd-avatar-lg { background: linear-gradient(145deg, #EBD292, #B38B2E); color: #082F2B; box-shadow: 0 0 0 8px rgba(235,210,146,.12); }
+.calldock .cd-timer { color: #F7F3E8; }
+.calldock .cd-state, .calldock .cd-cap { color: #C9DCD6; }
+.calldock .cd-q { color: #EBD292; }
+.calldock .cd-circle { background: rgba(255,255,255,.1); color: #F7F3E8; }
+.calldock .cd-circle[aria-pressed="true"] { background: #EBD292; color: #082F2B; }
+.calldock .cd-pill { border-color: rgba(235,210,146,.5); color: #EBD292; }
+.calldock .cd-pill[aria-pressed="true"] { background: #EBD292; color: #082F2B; }
+.calldock .cd-meter i { background: #EBD292; }
+.calldock .cd-endc { background: #C2412D !important; }
+.cd-stagevideo { width: 100%; max-height: 46vh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 22px; background: #000; margin: 8px 0 12px; }
+.calldock .cd-body { margin-top: 18px; }
+.calldock .cd-grid3 { gap: 22px 12px; }
+.calldock .cd-bottom { margin-top: 30px; }
+/* minimised: back to a small card in the corner */
+.calldock.min { position: fixed; inset: auto; left: auto; top: auto; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; height: auto; max-height: none; overflow: visible; border-radius: 22px; padding: 10px; background: #0B4A43; border: 1px solid rgba(235,210,146,.25); z-index: 80; }
+.calldock.min .cd-stagevideo, .calldock.min .cd-body, .calldock.min .cd-top, .calldock.min .cd-avatar-lg, .calldock.min .cd-name, .calldock.min .cd-state, .calldock.min .cd-timer, .calldock.min .cd-q { display: none; }
+.calldock.min .cd-minbar { display: flex; }
+.calldock .cd-minend { background: #C2412D; }
+
