@@ -63,7 +63,7 @@ async function callUser(id, name, code) {
   try {
     const r = await api('call_start', { p_token: tk(), p_target_id: id });
     CALL = { id: r.id, room: r.room, role: 'caller', state: 'ringing-out', peer: { id, name, code: code || null }, stream, notes: '', iceQ: [], muted: false };
-    openChannel(); showDock(); setState('Ringing…'); sendCallAlert(r.id); pingRing(id);
+    openChannel(); showDock(); setState('Ringing…'); sendCallAlert(r.id); pingRing(id); watchSetup();
     CALL.ringTimeout = setTimeout(() => { if (CALL && CALL.state === 'ringing-out') { api('call_end', { p_token: tk(), p_id: CALL.id }).catch(() => { }); toast('No answer', true); callCleanup(); } }, 55000);
   } catch (e) { stream.getTracks().forEach(t => t.stop()); toast(e.message, true); }
 }
@@ -83,7 +83,7 @@ async function callAccept() {
   let stream; try { stream = await callMic(); } catch (e) { toast('Allow microphone access to answer', true); return; }
   try {
     await api('call_respond', { p_token: tk(), p_id: CALL.id, p_accept: true });
-    stopRing(); CALL.stream = stream; CALL.state = 'connecting'; openChannel(); showDock(); setState('Connecting…');
+    stopRing(); CALL.stream = stream; CALL.state = 'connecting'; openChannel(); showDock(); setState('Connecting…'); watchSetup();
   } catch (e) { stream.getTracks().forEach(t => t.stop()); toast(e.message, true); stopRing(); callCleanup(); }
 }
 async function callDecline() { const id = CALL && CALL.id; stopRing(); callCleanup(); if (id) api('call_respond', { p_token: tk(), p_id: id, p_accept: false }).catch(() => { }); }
@@ -138,7 +138,7 @@ async function makePc() {
   pc.onicecandidate = e => { if (e.candidate) sig({ t: 'ice', c: e.candidate }); };
   pc.ontrack = e => { if (e.track.kind === 'video') showRemoteVideo(e.streams[0]); else attachRemote(e.streams[0]); };
   pc.onconnectionstatechange = () => {
-    if (!CALL) return; const s = pc.connectionState;
+    if (!CALL) return; const s = pc.connectionState; console.info('[call] connection:', s, 'ICE:', pc.iceConnectionState);
     if (s === 'connected') setLive();
     else if (s === 'disconnected') setState('Reconnecting…');
     else if (s === 'failed') { toast('The connection failed. Please try calling again.', true); callFinish(true); }
@@ -188,6 +188,7 @@ function attachRemote(stream) {
   } catch (e) { }
 }
 function setLive() {
+  clearTimeout(CALL.watchT); clearTimeout(CALL.failT);
   setCallMediaSession(true); CALL.ready = true; capAudio();
   if (!CALL || CALL.state === 'live') return; CALL.state = 'live'; CALL.t0 = Date.now(); setState('Connected');
   CALL.clockT = setInterval(() => { const s = Math.floor((Date.now() - CALL.t0) / 1000), el = $('#cdTime'); if (el) el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
@@ -346,7 +347,7 @@ function callCleanup() {
   const c = CALL; CALL = null; stopRing(); if (!c) return;
   if (c.vTrack) { try { c.vTrack.stop(); } catch (e) { } }   // release the camera when the call ends
   hideVideoWindow();
-  [c.ringTimeout, c.readyT, c.clockT, c.statT, c.meterT, c.mirrorT].forEach(t => { clearTimeout(t); clearInterval(t); });
+  [c.ringTimeout, c.readyT, c.clockT, c.statT, c.meterT, c.mirrorT, c.watchT, c.failT].forEach(t => { clearTimeout(t); clearInterval(t); });
   try { c.self && c.self.pause(); } catch (e) { }
   try { c.stream && c.stream.getTracks().forEach(t => t.stop()); } catch (e) { }
   try { c.pc && c.pc.close(); } catch (e) { }
@@ -513,4 +514,17 @@ function pingRing(userId) {
     const c = sb.channel('user:' + userId);
     c.subscribe(s => { if (s === 'SUBSCRIBED') { c.send({ type: 'broadcast', event: 'ring', payload: {} }).finally(() => setTimeout(() => sb.removeChannel(c), 800)); } });
   } catch (e) { }
+}
+
+/* Connection watchdog: tells the person what is happening instead of waiting silently. */
+function watchSetup() {
+  if (!CALL) return;
+  clearTimeout(CALL.watchT); clearTimeout(CALL.failT);
+  CALL.watchT = setTimeout(() => { if (CALL && CALL.state !== 'live') setState('Still connecting…'); }, 8000);
+  CALL.failT = setTimeout(() => {
+    if (!CALL || CALL.state === 'live') return;
+    console.warn('[call] could not connect. ICE state:', CALL.pc && CALL.pc.iceConnectionState, 'signalling:', CALL.pc && CALL.pc.signalingState);
+    toast('Could not connect. Check both phones have internet, then try again. On some networks a relay is needed.', true);
+    callFinish(true);
+  }, 30000);
 }
