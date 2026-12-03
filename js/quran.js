@@ -130,16 +130,16 @@ async function qJump() {
   Q.focus = { s: +m[1], n: +(m[2] || 1) }; await qKind('surah', +m[1]);
 }
 function qDisplay() {
-  const chip = (on, fn, t) => `<button class="${on ? 'on' : ''}" onclick="${fn}">${t}</button>`;
-  openModal(`<h3>Display</h3>
-    <div class="field"><label>Background</label><div class="chips" style="margin:0">${[['paper', 'Paper'], ['white', 'White'], ['night', 'Night']].map(t => chip(QP.theme === t[0], `qOpt('theme','${t[0]}')`, t[1])).join('')}</div></div>
-    <div class="field"><label>Text size</label><div class="chips" style="margin:0">${chip(false, 'qSize(-3)', 'Smaller')}${chip(false, 'qSize(3)', 'Larger')}</div></div>
-    <div class="field"><label>Line spacing</label><div class="chips" style="margin:0">${[[2, 'Compact'], [2.4, 'Standard'], [2.9, 'Relaxed']].map(t => chip(QP.lh === t[0], `qOpt('lh',${t[0]})`, t[1])).join('')}</div></div>
-    <div class="field"><label>Text</label><div class="chips" style="margin:0">${chip(QP.marks, `qOpt('marks',${!QP.marks})`, 'Diacritics ' + (QP.marks ? 'on' : 'off'))}${chip(QP.tajweed, `qOpt('tajweed',${!QP.tajweed})`, 'Tajweed colours ' + (QP.tajweed ? 'on' : 'off'))}</div></div>
-    <div class="field"><label>Pause between ayahs</label><div class="chips" style="margin:0">${[[0, 'Minimal'], [400, 'Short'], [800, 'Natural']].map(t => chip(QP.gap === t[0], `qOpt('gap',${t[0]})`, t[1])).join('')}</div><div class="hint">Minimal plays the next ayah straight away. Short and Natural leave time to repeat after the reciter.</div></div>
-    <div class="field"><label>When a surah ends</label><div class="chips" style="margin:0">${chip(QP.autonext, `qOpt('autonext',${!QP.autonext})`, 'Continue to the next ' + (Q.kind === 'surah' ? 'surah' : Q.kind) + (QP.autonext ? ': on' : ': off'))}</div></div>
-    <div class="field"><label>Data</label><div class="chips" style="margin:0"><button class="${QP.dataSaver ? 'on' : ''}" onclick="qOpt('dataSaver',${!QP.dataSaver})" aria-pressed="${!!QP.dataSaver}">Data saver: ${QP.dataSaver ? 'on' : 'off'}</button></div><div class="hint">Data saver loads only the Arabic text. Audio plays when you press play.</div></div>
-    ${QP.tajweed ? `<div class="tjlegend">${Object.values(TJ).map(v => `<span><i style="background:${v[1]}"></i>${v[0]}</span>`).join('')}</div>` : ''}`);
+  const chip = (on, fn, t) => `<button class="${on ? 'on' : ''}" aria-pressed="${!!on}" onclick="${fn}">${t}</button>`;
+  const sec = (title, body) => `<section class="qset"><h4>${title}</h4>${body}</section>`;
+  openModal(`<h3>Reading view</h3>
+    ${sec('Background', `<div class="chips">${[['paper', 'Paper'], ['white', 'White'], ['night', 'Night']].map(x => chip(QP.theme === x[0], `qOpt('theme','${x[0]}')`, x[1])).join('')}</div>`)}
+    ${sec('Text size', `<div class="chips">${chip(false, 'qSize(-2)', 'Smaller')}${chip(false, 'qSize(2)', 'Larger')}<span class="meta" style="align-self:center">${QP.size} px</span></div>`)}
+    ${sec('Line spacing', `<div class="chips">${[[2, 'Compact'], [2.4, 'Standard'], [2.9, 'Relaxed']].map(x => chip(QP.lh === x[0], `qOpt('lh',${x[0]})`, x[1])).join('')}</div>`)}
+    ${sec('Reading', `<div class="chips">${chip(QP.marks, `qOpt('marks',${!QP.marks})`, 'Diacritics ' + (QP.marks ? 'on' : 'off'))}${chip(QP.tajweed, `qOpt('tajweed',${!QP.tajweed})`, 'Tajweed colours ' + (QP.tajweed ? 'on' : 'off'))}${chip(QP.dataSaver, `qOpt('dataSaver',${!QP.dataSaver})`, 'Data saver ' + (QP.dataSaver ? 'on' : 'off'))}</div><p class="hint" style="margin-top:8px">Data saver loads only the Arabic text. Audio still plays when you press play.</p>`)}
+    ${QP.tajweed ? `<div class="tjlegend" style="margin-bottom:14px">${Object.values(TJ).map(v => `<span><i style="background:${v[1]}"></i>${v[0]}</span>`).join('')}</div>` : ''}
+    ${sec('Audio', `<div class="chips">${[[0, 'Minimal'], [400, 'Short'], [800, 'Natural']].map(x => chip(QP.gap === x[0], `qOpt('gap',${x[0]})`, x[1])).join('')}</div><div class="chips" style="margin-top:8px">${chip(QP.autonext, `qOpt('autonext',${!QP.autonext})`, 'Continue to the next ' + (Q.kind === 'surah' ? 'surah' : Q.kind) + ': ' + (QP.autonext ? 'on' : 'off'))}</div>`)}
+    <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn" onclick="closeModal()">Done</button></div>`);
 }
 async function qOpt(k, v) { QP[k] = v; qSave(); $('#qbody').className = 'th-' + QP.theme + ($('#qtest') && $('#qtest').checked ? ' testmode' : ''); if (k === 'tajweed') { await qLoad(Q.kind, Q.n); } else if (Q.ayahs.length) qRender(); qDisplay(); }
 function qSize(d) { QP.size = Math.min(54, Math.max(20, QP.size + d)); qSave(); if (Q.ayahs.length) qRender(); }

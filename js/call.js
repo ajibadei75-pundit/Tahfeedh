@@ -178,7 +178,7 @@ async function onSig(m) {
 }
 function attachRemote(stream) {
   if (!CALL || CALL.audio) return;
-  const a = document.createElement('audio'); a.autoplay = true; a.setAttribute('playsinline', ''); a.srcObject = stream; CALL.audio = a;
+  const a = document.createElement('audio'); a.autoplay = true; a.setAttribute('playsinline', ''); a.srcObject = stream; CALL.audio = a; a.volume = AUDIO_LEVELS[CALL.audioMode || 'speaker'];
   const d = $('#callDock'); if (d) d.appendChild(a);
   const p = a.play && a.play(); if (p && p.catch) p.catch(() => toast('Tap the screen to hear the call'));
   try {   // level meter so the listener can see the other person speaking
@@ -218,13 +218,14 @@ function showDock() {
     rec: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="5.5" fill="currentColor"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
     share: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     notes: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    spk: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     end: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M3 14c4.5-4.5 13.5-4.5 18 0l-2.4 3.2c-.3.4-.8.5-1.2.3l-3-1.4a1 1 0 0 1-.6-.9v-2.2c-1.6-.5-3.2-.7-4.8-.7s-3.2.2-4.8.7v2.2a1 1 0 0 1-.6.9l-3 1.4c-.4.2-.9.1-1.2-.3z" fill="currentColor"/></svg>',
     down: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
   const btn = (id, icon, cap, fn, extra = '') => `<div class="cd-ctl"><button class="cd-circle" ${id ? `id="${id}"` : ''} onclick="${fn}" aria-pressed="false" aria-label="${cap}" ${extra}>${icon}</button><span class="cd-cap">${cap}</span></div>`;
   const row1 = btn('cdMute', I.mic, 'Mute', 'callMute()') + btn('cdVideo', I.cam, 'Camera', 'callVideo()') + btn('cdSelf', I.ear, 'Hear me', 'callSelfHear()', 'title="Hear your own voice (use headphones)"');
   const row2 = btn('', I.doc, 'Documents', 'openLibrary()') + (staff && student ? btn('cdRecite', I.rec, 'Recite', 'callRecite()') : '<div class="cd-ctl"></div>') + (staff && student ? btn('', I.share, 'Share', 'callShareDoc()') : '<div class="cd-ctl"></div>');
-  const bottomL = staff ? btn('', I.notes, 'Notes', 'callNotes()') : '<div class="cd-ctl"></div>';
+  const bottomL = btn('cdSpeaker', I.spk, 'Speaker', 'callAudioMode()');
   const bottomR = staff && student ? btn('', I.rec, 'Record', 'callRecord()') : '<div class="cd-ctl"></div>';
   const d = document.createElement('div');
   d.id = 'callDock'; d.className = 'calldock'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Live call');
@@ -243,7 +244,7 @@ function showDock() {
       <div class="cd-meter" aria-hidden="true"><i id="cdMeter"></i></div>
       <div class="cd-grid3" role="group" aria-label="Call controls">${row1}${row2}</div>
       <div class="cd-bottom">${bottomL}<div class="cd-ctl cd-endwrap"><button class="cd-circle cd-endc" onclick="callHangup()" aria-label="End call">${I.end}</button><span class="cd-cap">End</span></div>${bottomR}</div>
-      ${staff && student ? `<div class="cd-extra"><button class="cd-pill" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button></div>` : ''}
+      ${staff ? `<div class="cd-extra">${student ? '<button class="cd-pill" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button>' : ''}<button class="cd-pill" onclick="callNotes()">Notes</button>${student ? '<button class="cd-pill" onclick="callRecord()">Record</button>' : ''}</div>` : ''}
     </div>
     <div class="cd-minbar">
       <button class="cd-mini" onclick="callToggleMin()" aria-label="Show call">${ini}</button>
@@ -314,6 +315,7 @@ function callSelfHear() {
 }
 function updateDockState() {
   if (!CALL) return;
+  const sp = $('#cdSpeaker'); if (sp) { const md = CALL.audioMode || 'speaker'; sp.textContent = AUDIO_NAMES[md]; sp.setAttribute('aria-pressed', md !== 'speaker'); sp.setAttribute('aria-label', 'Sound level: ' + AUDIO_NAMES[md]); }
   const m = $('#cdMute'); if (m) { m.textContent = CALL.selfMuted ? 'Unmute me' : 'Mute me'; m.setAttribute('aria-pressed', !!CALL.selfMuted); m.disabled = !!CALL.forced && !CALL.selfMuted; }
   const s = $('#cdSelf'); if (s) { s.textContent = CALL.self ? 'Stop hearing myself' : 'Hear myself'; s.setAttribute('aria-pressed', !!CALL.self); }
   const f = $('#cdForce'); if (f) { f.textContent = CALL.forceOn ? 'Unmute student' : 'Mute student'; f.setAttribute('aria-pressed', !!CALL.forceOn); }
@@ -420,7 +422,6 @@ async function startVideo(confirmed) {
     let state = 'prompt';
     try { if (navigator.permissions && navigator.permissions.query) state = (await navigator.permissions.query({ name: 'camera' })).state; } catch (e) { }
     if (state === 'denied') { openModal(`<h3>Camera is blocked</h3><p class="hint">Open your browser’s site settings for Noor Hifz and set Camera to Allow. Then press Camera on again.</p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" onclick="closeModal()">OK</button></div>`); return; }
-    if (state !== 'granted') { openModal(`<h3>Allow camera?</h3><p class="hint">Your camera is shared only during this call. Tap Allow, then choose Allow in the browser’s prompt.</p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Not now</button><button class="btn" onclick="closeModal();startVideo(true)">Allow camera</button></div>`); return; }
   }
   const low = lowData();
   const size = low ? { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } } : { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20, max: 24 } };
@@ -527,4 +528,14 @@ function watchSetup() {
     toast('Could not connect. Check both phones have internet, then try again. On some networks a relay is needed.', true);
     callFinish(true);
   }, 30000);
+}
+/* Sound level for the other person: Speaker (full), Phone (quieter, for holding to the ear), Mute (silent). */
+const AUDIO_LEVELS = { speaker: 1, phone: 0.5, mute: 0 };
+const AUDIO_NAMES = { speaker: 'Speaker', phone: 'Phone', mute: 'Muted' };
+function callAudioMode() {
+  const order = ['speaker', 'phone', 'mute'];
+  CALL.audioMode = order[(order.indexOf(CALL.audioMode || 'speaker') + 1) % order.length];
+  if (CALL.audio) CALL.audio.volume = AUDIO_LEVELS[CALL.audioMode];
+  updateDockState();
+  toast('Sound: ' + AUDIO_NAMES[CALL.audioMode]);
 }
