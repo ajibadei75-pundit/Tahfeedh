@@ -450,3 +450,53 @@ body.recite-lock .tabsbar, body.recite-lock .bottomnav, body.recite-lock .qplaye
 .cd-minend { width: 44px; height: 44px; border-radius: 50%; border: 0; background: #D9432E; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
 @media (max-width: 380px) { .cd-circle { width: 50px; height: 50px; } .cd-ctl { max-width: 60px; } .cd-controls { gap: 6px; } }
 
+/* ===== Call panel v5: matches the reference (live badge, stage with self view, icon controls with captions) ===== */
+.calldock { background: linear-gradient(180deg, #0F2E27, #0B2420); border-radius: 26px; padding: 14px; width: min(360px, calc(100vw - 24px)); }
+.cd-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.cd-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.cd-title b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-stage { position: relative; height: 200px; border-radius: 20px; overflow: hidden; background: radial-gradient(circle at 35% 25%, #2A5A4E, #0A1F1A); display: grid; place-items: center; }
+.cd-avatar-lg { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(145deg, #C5F26A, #7FB23A); color: #0A2A28; font-family: var(--font-heading); font-size: 34px; font-weight: 600; }
+.cd-name-tag { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,.45); color: #fff; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+.cd-q { position: absolute; right: 10px; bottom: 12px; font-size: 11px; color: #C5F26A; font-weight: 700; }
+.cd-body { padding-top: 12px; }
+.cd-meter { height: 3px; border-radius: 3px; background: rgba(255,255,255,.12); margin: 0 6px 12px; overflow: hidden; }
+.cd-meter i { background: #C5F26A; }
+.cd-controls { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; padding: 10px 6px 4px; background: rgba(0,0,0,.25); border-radius: 22px; }
+.cd-ctl { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+.cd-circle { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.1); color: #EDE8D9; cursor: pointer; }
+.cd-circle[aria-pressed="true"] { background: #C5F26A; color: #0F2A24; border-color: transparent; }
+.cd-endc { background: #D9432E !important; color: #fff !important; border-color: transparent !important; }
+.cd-cap { font-size: 11px; color: #A9B8B1; white-space: nowrap; }
+.cd-extra { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.cd-icon { width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: transparent; color: #EDE8D9; display: grid; place-items: center; cursor: pointer; }
+.cd-minend { display: grid; place-items: center; }
+@media (max-width: 380px) { .cd-circle { width: 48px; height: 48px; } .cd-stage { height: 170px; } .cd-avatar-lg { width: 80px; height: 80px; font-size: 28px; } }
+
+/* ===== Call v6: the phone's own call layout (centred avatar, name, timer, icon grid, centred end) ===== */
+.calldock { background: linear-gradient(180deg, #2B3A4F 0%, #1B2A3D 55%, #14212F 100%); color: #F2F4F7; border-radius: 28px; padding: 16px 18px 18px; width: min(380px, calc(100vw - 24px)); text-align: center; border: 1px solid rgba(255,255,255,.06); }
+.cd-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.cd-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #E7EBF0; background: rgba(255,255,255,.1); padding: 4px 10px; border-radius: 999px; }
+.cd-live i { width: 7px; height: 7px; border-radius: 50%; background: #E0503A; }
+.cd-icon { width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: #F2F4F7; display: grid; place-items: center; cursor: pointer; }
+.cd-avatar-lg { width: 104px; height: 104px; border-radius: 50%; margin: 6px auto 12px; display: grid; place-items: center; background: linear-gradient(145deg, #C9D3DE, #8793A3); color: #1B2A3D; font-size: 34px; font-weight: 600; font-family: var(--font-ui); }
+.cd-name { font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-state { font-size: 13px; color: #B7C2CF; margin-top: 4px; }
+.cd-timer { font-size: 40px; font-weight: 300; letter-spacing: .02em; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+.cd-q { display: block; font-size: 11px; color: #9FE58A; min-height: 14px; }
+.cd-body { margin-top: 12px; }
+.cd-meter { height: 3px; border-radius: 3px; background: rgba(255,255,255,.12); margin: 0 8px 14px; overflow: hidden; }
+.cd-meter i { background: #9FE58A; }
+.cd-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; justify-items: center; }
+.cd-bottom { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; margin-top: 22px; }
+.cd-ctl { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.cd-circle { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; padding: 0; border: 0; background: rgba(255,255,255,.12); color: #F2F4F7; cursor: pointer; }
+.cd-circle[aria-pressed="true"] { background: #F2F4F7; color: #1B2A3D; }
+.cd-endc { width: 76px; height: 76px; background: #E5383B !important; color: #fff !important; }
+.cd-cap { font-size: 12px; color: #C9D3DE; white-space: nowrap; }
+.cd-extra { display: flex; justify-content: center; margin-top: 16px; }
+.cd-pill { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #F2F4F7; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cd-pill[aria-pressed="true"] { background: #F2F4F7; color: #1B2A3D; }
+.calldock.min { text-align: left; padding: 10px; border-radius: 22px; }
+@media (max-width: 380px) { .cd-circle { width: 60px; height: 60px; } .cd-endc { width: 68px; height: 68px; } .cd-avatar-lg { width: 88px; height: 88px; font-size: 28px; } .cd-timer { font-size: 34px; } }
+

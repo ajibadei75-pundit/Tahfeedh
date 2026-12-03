@@ -169,7 +169,7 @@ function attachRemote(stream) {
   } catch (e) { }
 }
 function setLive() {
-  setCallMediaSession(true); CALL.ready = true;
+  setCallMediaSession(true); CALL.ready = true; capAudio();
   if (!CALL || CALL.state === 'live') return; CALL.state = 'live'; CALL.t0 = Date.now(); setState('Connected');
   CALL.clockT = setInterval(() => { const s = Math.floor((Date.now() - CALL.t0) / 1000), el = $('#cdTime'); if (el) el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
   CALL.statT = setInterval(async () => {
@@ -190,30 +190,44 @@ function showDock() {
   if ($('#callDock')) return;
   const staff = isStaffRole(), student = !!CALL.peer.code;
   const ini = esc(initials(CALL.peer.name)), nm = esc(CALL.peer.name);
+  const I = {
+    mic: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    cam: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 10.5l5-3v9l-5-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+    ear: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 14v-2a7 7 0 0 1 14 0v2" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="4" y="13" width="4" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="16" y="13" width="4" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3v5h5M10 13h6M10 17h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    rec: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="5.5" fill="currentColor"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+    share: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    notes: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    end: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M3 14c4.5-4.5 13.5-4.5 18 0l-2.4 3.2c-.3.4-.8.5-1.2.3l-3-1.4a1 1 0 0 1-.6-.9v-2.2c-1.6-.5-3.2-.7-4.8-.7s-3.2.2-4.8.7v2.2a1 1 0 0 1-.6.9l-3 1.4c-.4.2-.9.1-1.2-.3z" fill="currentColor"/></svg>',
+    down: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+  const btn = (id, icon, cap, fn, extra = '') => `<div class="cd-ctl"><button class="cd-circle" ${id ? `id="${id}"` : ''} onclick="${fn}" aria-pressed="false" aria-label="${cap}" ${extra}>${icon}</button><span class="cd-cap">${cap}</span></div>`;
+  const row1 = btn('cdMute', I.mic, 'Mute', 'callMute()') + btn('cdVideo', I.cam, 'Camera', 'callVideo()') + btn('cdSelf', I.ear, 'Hear me', 'callSelfHear()', 'title="Hear your own voice (use headphones)"');
+  const row2 = btn('', I.doc, 'Documents', 'openLibrary()') + (staff && student ? btn('cdRecite', I.rec, 'Recite', 'callRecite()') : '<div class="cd-ctl"></div>') + (staff && student ? btn('', I.share, 'Share', 'callShareDoc()') : '<div class="cd-ctl"></div>');
+  const bottomL = staff ? btn('', I.notes, 'Notes', 'callNotes()') : '<div class="cd-ctl"></div>';
+  const bottomR = staff && student ? btn('', I.rec, 'Record', 'callRecord()') : '<div class="cd-ctl"></div>';
   const d = document.createElement('div');
   d.id = 'callDock'; d.className = 'calldock'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Live call');
   d.innerHTML = `
-    <div class="cd-head" id="cdHead">
+    <div class="cd-top">
+      <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call" title="Minimise">${I.down}</button>
       <span class="cd-live"><i aria-hidden="true"></i>Live</span>
-      <div class="cd-id"><b>${nm}</b><span class="cd-sub"><span id="cdState">Calling…</span> · <span id="cdTime">00:00</span> · <span id="cdQ"></span></span></div>
-      <button class="cd-icon" id="cdMinBtn" onclick="callToggleMin()" aria-label="Minimise call" title="Minimise">–</button>
     </div>
-    <div class="cd-stage"><div class="cd-avatar-lg" aria-hidden="true">${ini}</div></div>
+    <div class="cd-avatar-lg" aria-hidden="true">${ini}</div>
+    <div class="cd-name">${nm}</div>
+    <div class="cd-state"><span id="cdState">Calling…</span></div>
+    <div class="cd-timer" id="cdTime">00:00</div>
+    <span class="cd-q" id="cdQ"></span>
     <div class="cd-body">
       <div class="cd-meter" aria-hidden="true"><i id="cdMeter"></i></div>
-      <div class="cd-controls">
-        <div class="cd-ctl"><button class="cd-circle" id="cdMute" onclick="callMute()" aria-pressed="false">Mute me</button><span class="cd-cap">Mic</span></div>
-        <div class="cd-ctl"><button class="cd-circle" id="cdVideo" onclick="callVideo()" aria-pressed="false">Camera on</button><span class="cd-cap">Camera</span></div>
-        <div class="cd-ctl"><button class="cd-circle" id="cdSelf" onclick="callSelfHear()" aria-pressed="false">Hear me</button><span class="cd-cap">Self</span></div>
-        <div class="cd-ctl"><button class="cd-circle" onclick="openLibrary()">Docs</button><span class="cd-cap">Documents</span></div>
-        <div class="cd-ctl"><button class="cd-circle cd-endc" onclick="callHangup()" aria-label="End call">End</button><span class="cd-cap">End call</span></div>
-      </div>
-      ${staff ? `<div class="cd-extra">${student ? '<button class="cd-pill" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button><button class="cd-pill" id="cdRecite" onclick="callRecite()" aria-pressed="false">Recite</button><button class="cd-pill" onclick="callShareDoc()">Share</button>' : ''}<button class="cd-pill" onclick="callNotes()">Notes</button>${student ? '<button class="cd-pill" onclick="callRecord()">Record</button>' : ''}</div>` : ''}
+      <div class="cd-grid3" role="group" aria-label="Call controls">${row1}${row2}</div>
+      <div class="cd-bottom">${bottomL}<div class="cd-ctl cd-endwrap"><button class="cd-circle cd-endc" onclick="callHangup()" aria-label="End call">${I.end}</button><span class="cd-cap">End</span></div>${bottomR}</div>
+      ${staff && student ? `<div class="cd-extra"><button class="cd-pill" id="cdForce" onclick="callForce()" aria-pressed="false">Mute student</button></div>` : ''}
     </div>
     <div class="cd-minbar">
       <button class="cd-mini" onclick="callToggleMin()" aria-label="Show call">${ini}</button>
       <div class="cd-minmeta"><span class="cd-minname">${nm}</span><span class="cd-mintime" id="cdMinTime">00:00</span></div>
-      <button class="cd-minend" onclick="callHangup()" aria-label="End call">End</button>
+      <button class="cd-minend" onclick="callHangup()" aria-label="End call">${I.end}</button>
     </div>`;
   document.body.appendChild(d);
   document.body.classList.add('in-call');
@@ -371,7 +385,14 @@ function callVideo() {
   if (CALL.vTrack) { stopVideo(true); return; }
   startVideo();
 }
-function lowData() { try { return localStorage.getItem('nh_lowdata') === '1'; } catch (e) { return false; } }
+function lowData() {
+  try { if (localStorage.getItem('nh_lowdata') === '1') return true; } catch (e) { }
+  const c = navigator.connection; return !!(c && (c.saveData || ['slow-2g', '2g', '3g'].indexOf(c.effectiveType) >= 0));
+}
+/* Speech needs little data: cap the audio bitrate once the call is connected. */
+async function capAudio() {
+  try { const s = CALL && CALL.pc && CALL.pc.getSenders().find(x => x.track && x.track.kind === 'audio'); if (!s) return; const p = s.getParameters(); p.encodings = [{ maxBitrate: lowData() ? 16000 : 32000 }]; await s.setParameters(p); } catch (e) { }
+}
 async function startVideo(confirmed) {
   if (!CALL || !CALL.pc || CALL.vTrack) return;
   if (!confirmed) {
